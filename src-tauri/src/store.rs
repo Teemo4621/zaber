@@ -5,7 +5,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 
-const STORES: [&str; 5] = ["settings", "todo", "water", "shelf", "notes"];
+const STORES: [&str; 6] = ["settings", "todo", "water", "shelf", "notes", "events"];
 const MAX_BYTES: usize = 1 << 20;
 
 fn path(app: &AppHandle, name: &str) -> Result<PathBuf, String> {

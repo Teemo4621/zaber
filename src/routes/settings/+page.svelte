@@ -9,6 +9,7 @@
   import { t, type TKey } from "$lib/i18n.svelte";
   import { DEFAULT_SETTINGS, NOTCH_SIZE, settings, updateSettings, type PeekKind, type Settings, type TabId } from "$lib/settings.svelte";
   import { status } from "$lib/status.svelte";
+  import { checkForUpdate, installUpdate, updater } from "$lib/update.svelte";
 
   type Section = "general" | "tabs" | "peeks" | "replies" | "appearance" | "about";
   let section = $state<Section>("general");
@@ -21,7 +22,7 @@
     { id: "peeks", group: "set.group.notch", icon: "bell", label: "set.peeks", hint: "set.peeksPageHint", keys: "volume brightness caps keyboard battery wifi headphones usb clipboard copy notification hud" },
     { id: "replies", group: "set.group.notch", icon: "message", label: "set.replies", hint: "set.repliesHint", keys: "message discord line chat notification claude ai approval hook" },
     { id: "appearance", group: "set.group.look", icon: "palette", label: "set.appearance", hint: "set.appearanceHint", keys: "style size text motion color accent glow artwork wave" },
-    { id: "about", group: "set.group.zaber", icon: "info", label: "set.about", hint: "set.aboutHint", keys: "version privacy welcome reset" },
+    { id: "about", group: "set.group.zaber", icon: "info", label: "set.about", hint: "set.aboutHint", keys: "version update privacy welcome reset" },
   ];
   const GROUPS: TKey[] = ["set.group.notch", "set.group.look", "set.group.zaber"];
   const visible = $derived(
@@ -511,6 +512,30 @@
         <div class="row tall">
           <span class="mini big"><i></i><i></i></span>
           <div class="rt"><b>Zaber</b><span>{t("set.version", { v: version || "…" })}</span></div>
+        </div>
+        <div class="row">
+          {@render badge("download")}
+          <div class="rt">
+            <b>{t("set.updates")}</b>
+            <span>
+              {updater.status === "checking" ? t("set.updateChecking")
+                : updater.status === "none" ? t("set.updateNone")
+                : updater.status === "available" ? t("upd.available", { v: updater.version })
+                : updater.status === "downloading" ? t("upd.downloading", { n: updater.progress })
+                : updater.status === "error" ? t("set.updateError", { e: updater.error })
+                : t("set.updatesHint")}
+            </span>
+          </div>
+          {#if updater.status === "available"}
+            <button class="sbtn" onclick={installUpdate}>{t("upd.install")}</button>
+          {:else}
+            <button class="sbtn" disabled={updater.status === "checking" || updater.status === "downloading"} onclick={checkForUpdate}>{t("set.updateCheck")}</button>
+          {/if}
+        </div>
+        <div class="row">
+          {@render badge("reset")}
+          <div class="rt"><b>{t("set.updateAuto")}</b><span>{t("set.updateAutoHint")}</span></div>
+          <input class="switch" type="checkbox" checked={s.autoUpdate} onchange={(e) => set("autoUpdate", e.currentTarget.checked)} aria-label={t("set.updateAuto")} />
         </div>
         <div class="row">
           {@render badge("shield")}

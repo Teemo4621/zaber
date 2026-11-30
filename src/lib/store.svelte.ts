@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-export type StoreName = "settings" | "todo" | "water" | "shelf" | "notes";
+export type StoreName = "settings" | "todo" | "water" | "shelf" | "notes" | "events";
 
 export function persisted<T>(name: StoreName, initial: T, merge: (saved: unknown) => T = (s) => (s ?? initial) as T) {
   const box = $state({ value: initial, loaded: false });

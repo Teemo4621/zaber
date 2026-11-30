@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { showPeek } from "$lib/notch/peeks.svelte";
 import { settings } from "$lib/settings.svelte";
+import { persisted } from "$lib/store.svelte";
 
 export type CalEvent = {
   title: string;
@@ -10,26 +11,71 @@ export type CalEvent = {
   location: string;
   link: string | null;
   color: string;
+  id?: string;
 };
 
-export const calendar = $state<{ events: CalEvent[]; error: string | null; loaded: boolean }>({
+export type Appointment = { id: string; title: string; startMs: number; endMs: number; allDay: boolean };
+
+const asAppointments = (v: unknown): Appointment[] =>
+  Array.isArray(v) ? v.filter((a) => a && typeof a.title === "string" && Number.isFinite(a.startMs) && Number.isFinite(a.endMs)) : [];
+export const appointments = persisted<Appointment[]>("events", [], asAppointments);
+const OWN_COLOR = "#ff9f0a";
+
+const system = $state<{ events: CalEvent[]; error: string | null; loaded: boolean }>({
   events: [],
   error: null,
   loaded: false,
 });
 
+const own = (a: Appointment): CalEvent => ({ ...a, location: "", link: null, color: OWN_COLOR });
+export const calendar = {
+  get events() {
+    return [...system.events, ...appointments.value.map(own)].toSorted((a, b) => a.startMs - b.startMs);
+  },
+  get error() {
+    return system.error;
+  },
+  get loaded() {
+    return system.loaded;
+  },
+};
+
+export const startOfWeek = (d = new Date()) => {
+  const s = new Date(d);
+  s.setHours(0, 0, 0, 0);
+  s.setDate(s.getDate() - ((s.getDay() + 6) % 7));
+  return s;
+};
+export const onDay = (day: Date, now = 0) => {
+  const from = new Date(day).setHours(0, 0, 0, 0);
+  const to = new Date(day).setHours(24, 0, 0, 0);
+  return calendar.events.filter((e) => e.endMs > Math.max(from, now) && e.startMs < to);
+};
+
+export function addAppointment(title: string, day: Date, time: string) {
+  const text = title.trim().slice(0, 200);
+  if (!text) return;
+  const start = new Date(day);
+  const [h, m] = time ? time.split(":").map(Number) : [0, 0];
+  start.setHours(h, m, 0, 0);
+  const allDay = !time;
+  const endMs = allDay ? new Date(day).setHours(24, 0, 0, 0) : start.getTime() + 60 * 60_000;
+  appointments.save([...appointments.value, { id: crypto.randomUUID(), title: text, startMs: start.getTime(), endMs, allDay }]);
+}
+export const removeAppointment = (id: string) => appointments.save(appointments.value.filter((a) => a.id !== id));
+
 export async function refreshCalendar() {
   try {
-    calendar.events = await invoke<CalEvent[]>("calendar_events", { fromMs: new Date().setHours(0, 0, 0, 0), days: 2 });
-    calendar.error = null;
+    system.events = await invoke<CalEvent[]>("calendar_events", { fromMs: startOfWeek().getTime(), days: 7 });
+    system.error = null;
   } catch (e) {
-    calendar.error = String(e);
+    system.events = [];
+    system.error = String(e);
   }
-  calendar.loaded = true;
+  system.loaded = true;
 }
 
 const endOfToday = () => new Date().setHours(24, 0, 0, 0);
-export const restOfToday = (now = Date.now()) => calendar.events.filter((e) => e.endMs > now && e.startMs < endOfToday());
 export const tomorrowFirst = () => calendar.events.find((e) => e.startMs >= endOfToday() && !e.allDay);
 
 refreshCalendar();

@@ -39,7 +39,8 @@
   import { untrack } from "svelte";
   import { feel, pop, strainAt, stretch } from "./nudge.svelte";
   import Peek from "./Peek.svelte";
-  import { deviceLevels, dismissPeek, holdPeek, peeks, type Peek as PeekT } from "./peeks.svelte";
+  import { watchUpdates } from "$lib/update.svelte";
+  import { deviceLevels, dismissPeek, holdPeek, peeks, showPeek, type Peek as PeekT } from "./peeks.svelte";
 
   type Tab = TabId | "agents";
   const TABS: Record<Tab, { icon: IconName; label: TKey }> = {
@@ -68,9 +69,10 @@
   const PEEK_W: Record<PeekT["kind"], number> = {
     volume: 300, caps: 300, layout: 300, power: 300, network: 300, audio: 380, focus: 300, water: 320, todo: 360, calendar: 380,
     notification: 400, battery: 320, brightness: 300, clipboard: 340, device: 340, deviceBattery: 340,
-    claude: 420, claudeNote: 360, mic: 300, privacy: 340, file: 420,
+    claude: 420, claudeNote: 360, mic: 300, privacy: 340, file: 420, update: 360,
   };
-  const ACTION_PEEKS: PeekT["kind"][] = ["water", "todo", "calendar", "device", "file"];
+  const ACTION_PEEKS: PeekT["kind"][] = ["water", "todo", "calendar", "device", "file", "update"];
+  watchUpdates(() => settings.value.autoUpdate, (version) => showPeek({ kind: "update", version }, 12));
   const AGENT_PILL = $derived({ w: 300, h: pillH });
   const DOWNLOAD_PILL = $derived({ w: 340, h: pillH });
   const LIVE_LYRIC = $derived(hardware ? { w: 360, h: pillH + 24 } : { w: 440, h: pillH });

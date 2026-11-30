@@ -12,6 +12,7 @@
   import AppIcon from "$lib/modules/notify/AppIcon.svelte";
   import { addFiles } from "$lib/modules/shelf/shelf.svelte";
   import { bytes } from "$lib/modules/files/files.svelte";
+  import { installUpdate, updater } from "$lib/update.svelte";
   import { dismissPeek, levelOf, type Copied, type DeviceKind, type Peek } from "./peeks.svelte";
 
   let { peek }: { peek: Peek } = $props();
@@ -54,6 +55,13 @@
   {:else if peek.kind === "layout"}
     <span class="what"><Icon name="globe" size={16} />{language(peek.tag)}</span>
     <span class="chip">{(peek.tag.split("-")[1] ?? peek.tag).toUpperCase()}</span>
+  {:else if peek.kind === "update"}
+    <span class="what grow"><Icon name="download" size={16} /><span class="ellipsis">{t("upd.available", { v: peek.version })}</span></span>
+    {#if updater.status === "downloading"}
+      <span class="dim">{t("upd.downloading", { n: updater.progress })}</span>
+    {:else}
+      <button class="btn solid small" style:background="var(--accent-media)" onclick={installUpdate}>{t("upd.install")}</button>
+    {/if}
   {:else if peek.kind === "power"}
     <span class="what"><Battery level={peek.battery ?? 100} charging />{t("peek.charging")}</span>
     {#if peek.battery !== null}<span class="num" style:color="var(--accent-media)">{peek.battery}%</span>{/if}

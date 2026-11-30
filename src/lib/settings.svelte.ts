@@ -32,6 +32,7 @@ export type Settings = {
   followArtwork: boolean;
   glow: boolean;
   welcomed: boolean;
+  autoUpdate: boolean;
   water: { goalMl: number; bottleMl: number; fromHour: number; toHour: number; everyMin: number };
 };
 
@@ -62,6 +63,7 @@ export const DEFAULT_SETTINGS: Settings = {
   followArtwork: false,
   glow: true,
   welcomed: false,
+  autoUpdate: true,
   water: { goalMl: 2000, bottleMl: 500, fromHour: 8, toHour: 20, everyMin: 60 },
 };
 

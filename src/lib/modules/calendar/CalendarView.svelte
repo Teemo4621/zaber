@@ -2,7 +2,7 @@
   import { openUrl } from "@tauri-apps/plugin-opener";
   import Icon from "$lib/Icon.svelte";
   import { locale, t } from "$lib/i18n.svelte";
-  import { calendar, refreshCalendar, restOfToday, tomorrowFirst } from "./calendar.svelte";
+  import { addAppointment, calendar, onDay, refreshCalendar, removeAppointment, startOfWeek, tomorrowFirst } from "./calendar.svelte";
 
   refreshCalendar();
 
@@ -10,35 +10,59 @@
   const time = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
   const today = new Date();
   const week = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(today);
-    d.setDate(today.getDate() - ((today.getDay() + 6) % 7) + i);
+    const d = startOfWeek(today);
+    d.setDate(d.getDate() + i);
     return d;
   });
-  const events = $derived(restOfToday(now));
+  let day = $state(today);
+  const isToday = $derived(day.toDateString() === today.toDateString());
+  const events = $derived(onDay(day, isToday ? now : 0));
   const next = $derived(tomorrowFirst());
   const mac = navigator.userAgent.includes("Mac");
   const problem = $derived.by(() => {
     const e = calendar.error;
-    if (!e) return null;
+    if (!e || !mac || events.length) return null;
     if (e.includes("pending")) return { title: t("cal.asking"), hint: t("cal.askingHint") };
-    return { title: t("cal.unavailable"), hint: mac ? t("cal.unavailableHintMac") : t("cal.unavailableHint") };
+    return { title: t("cal.unavailable"), hint: t("cal.unavailableHintMac") };
   });
+
+  let title = $state("");
+  let at = $state("");
+  function submit(e: SubmitEvent) {
+    e.preventDefault();
+    addAppointment(title, day, at);
+    title = "";
+    at = "";
+  }
 </script>
 
 <div class="cal">
     <div class="day">
       <div class="date">
-        <span class="wd">{today.toLocaleDateString(locale(), { weekday: "long" })}</span>
-        <span class="big">{today.toLocaleDateString(locale(), { day: "numeric", month: "short" })}</span>
+        <span class="wd">{day.toLocaleDateString(locale(), { weekday: "long" })}</span>
+        <span class="big">{day.toLocaleDateString(locale(), { day: "numeric", month: "short" })}</span>
       </div>
       <div class="week">
         {#each week as d (d.getDate())}
-          <span class="wday" class:today={d.toDateString() === today.toDateString()}>
+          <button
+            class="wday"
+            class:today={d.toDateString() === today.toDateString()}
+            class:picked={d.toDateString() === day.toDateString()}
+            aria-label={d.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" })}
+            aria-pressed={d.toDateString() === day.toDateString()}
+            onclick={() => (day = d)}
+          >
             {d.toLocaleDateString(locale(), { weekday: "narrow" })}<b>{d.getDate()}</b>
-          </span>
+          </button>
         {/each}
       </div>
     </div>
+    <div class="side">
+    <form onsubmit={submit}>
+      <input class="field" bind:value={title} placeholder={t("cal.add")} aria-label={t("cal.newEvent")} maxlength="200" />
+      <input class="field at" type="time" bind:value={at} aria-label={t("cal.time")} />
+      <button class="btn icon small" type="submit" aria-label={t("cal.newEvent")} disabled={!title.trim()}><Icon name="plus" size={14} /></button>
+    </form>
     {#if problem}
       <div class="empty">
         <Icon name="calendar" size={22} />
@@ -48,13 +72,17 @@
     {:else if calendar.loaded && events.length === 0}
       <div class="empty">
         <Icon name="calendarCheck" size={22} />
-        <strong>{t("cal.nothingLeft")}</strong>
-        <span>{next ? t("cal.tomorrowStarts", { title: next.title, time: time(next.startMs) }) : t("cal.tomorrowFree")}</span>
+        {#if isToday}
+          <strong>{t("cal.nothingLeft")}</strong>
+          <span>{next ? t("cal.tomorrowStarts", { title: next.title, time: time(next.startMs) }) : t("cal.tomorrowFree")}</span>
+        {:else}
+          <strong>{t("cal.freeDay")}</strong>
+        {/if}
       </div>
     {:else}
     <ul>
-      {#each events as e (e.title + e.startMs)}
-        {@const live = e.startMs <= now}
+      {#each events as e (e.id ?? e.title + e.startMs)}
+        {@const live = isToday && e.startMs <= now}
         <li class:live>
           <time>{e.allDay ? t("cal.allDay") : live ? t("cal.now") : time(e.startMs)}</time>
           <i style:background={e.color}></i>
@@ -65,10 +93,14 @@
           {#if e.link}
             <button class="btn solid join" onclick={() => openUrl(e.link!)}>{t("cal.join")}</button>
           {/if}
+          {#if e.id}
+            <button class="del" aria-label={t("cal.delete", { title: e.title })} onclick={() => removeAppointment(e.id!)}><Icon name="x" size={14} /></button>
+          {/if}
         </li>
       {/each}
     </ul>
     {/if}
+    </div>
 </div>
 
 <style>
@@ -104,6 +136,7 @@
   }
   .wday {
     width: 22px;
+    cursor: pointer;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -120,17 +153,78 @@
     font-size: 12px;
     color: var(--notch-fg);
   }
+  .wday b {
+    transition: background-color 150ms ease-out;
+  }
+  .wday:hover b {
+    background: var(--notch-hover);
+  }
+  .wday.picked b {
+    box-shadow: inset 0 0 0 1.5px var(--notch-fg-dim);
+  }
   .wday.today b {
     background: var(--accent-alert);
     color: #000;
   }
-  ul {
+  .side {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-left: 12px;
+    border-left: 1px solid #ffffff1a;
+  }
+  form {
+    display: flex;
+    gap: 6px;
+  }
+  .field {
+    flex: 1;
+    min-width: 0;
+    height: 28px;
+    box-sizing: border-box;
+    border: 1px solid #ffffff22;
+    border-radius: 9px;
+    background: var(--notch-surface);
+    color: var(--notch-fg);
+    font: inherit;
+    font-size: 13px;
+    padding: 0 10px;
+    color-scheme: dark;
+  }
+  .field:focus {
+    outline: none;
+    border-color: #ffffff4d;
+  }
+  .field.at {
+    flex: none;
+    width: 92px;
+    padding: 0 6px;
+  }
+  .del {
+    width: 24px;
+    height: 24px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    color: var(--notch-fg-dim);
+    transition: background-color 150ms ease-out, transform 150ms ease-out;
+  }
+  .del:hover {
+    background: var(--notch-hover);
+    color: var(--notch-fg);
+  }
+  .del:active {
+    transform: scale(0.9);
+  }
+  ul {
+    flex: 1;
+    min-height: 0;
     list-style: none;
     margin: 0;
-    padding: 0 0 0 12px;
-    border-left: 1px solid #ffffff1a;
+    padding: 0;
     overflow-y: auto;
   }
   li {
@@ -176,9 +270,7 @@
   }
   .empty {
     flex: 1;
-    min-width: 0;
-    padding-left: 12px;
-    border-left: 1px solid #ffffff1a;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     align-items: center;

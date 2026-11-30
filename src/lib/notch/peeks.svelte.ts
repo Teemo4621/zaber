@@ -25,6 +25,7 @@ export type Peek =
   | { kind: "mic"; muted: boolean }
   | { kind: "privacy"; device: "mic" | "camera"; app: string }
   | { kind: "file"; file: NewFile }
+  | { kind: "update"; version: string }
   | { kind: "claude"; count: number }
   | { kind: "claudeNote"; tone: "done" | "waiting" | "handed" | "ok" | "no"; title: string; sub: string };
 
