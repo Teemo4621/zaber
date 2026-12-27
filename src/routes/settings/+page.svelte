@@ -7,7 +7,7 @@
   import AgentLogo, { AGENTS, type AgentId } from "$lib/agents/AgentLogo.svelte";
   import Icon, { type IconName } from "$lib/Icon.svelte";
   import { t, type TKey } from "$lib/i18n.svelte";
-  import { DEFAULT_SETTINGS, LOOK, LOOK_SIZE, NOTCH_SIZE, settings, updateSettings, type Look, type PeekKind, type Settings, type TabId } from "$lib/settings.svelte";
+  import { DEFAULT_SETTINGS, EDGE, LOOK, LOOK_SIZE, NOTCH_SIZE, settings, updateSettings, type Edge, type Look, type PeekKind, type Settings, type TabId } from "$lib/settings.svelte";
   import Face, { type Mood } from "$lib/notch/Face.svelte";
   import { status } from "$lib/status.svelte";
   import { checkForUpdate, installUpdate, updater } from "$lib/update.svelte";
@@ -24,7 +24,7 @@
     { id: "tabs", group: "set.group.notch", icon: "grid", label: "set.tabs", hint: "set.tabsHint", keys: "media calendar focus todo water shelf lyrics order pill" },
     { id: "peeks", group: "set.group.notch", icon: "bell", label: "set.peeks", hint: "set.peeksPageHint", keys: "volume brightness caps keyboard battery wifi headphones usb clipboard copy notification hud" },
     { id: "replies", group: "set.group.notch", icon: "message", label: "set.replies", hint: "set.repliesHint", keys: "message discord line chat notification claude ai approval hook" },
-    { id: "appearance", group: "set.group.look", icon: "palette", label: "set.appearance", hint: "set.appearanceHint", keys: "style size text motion color accent glow artwork wave" },
+    { id: "appearance", group: "set.group.look", icon: "palette", label: "set.appearance", hint: "set.appearanceHint", keys: "style size text motion color accent aura edge light glow artwork wave" },
     { id: "about", group: "set.group.zaber", icon: "info", label: "set.about", hint: "set.aboutHint", keys: "version update privacy welcome reset" },
     { id: "companion", group: "set.group.look", icon: "eye", label: "set.pal", hint: "set.palHint", keys: "companion eyes mouth hat ears glasses color size sleep dance character" },
   ];
@@ -126,6 +126,12 @@
     }
   }
 
+  const tryEdge = (tone: "ask" | "done") => emit("notch:edge", tone);
+  async function setEdge(patch: Partial<Edge>, tone: "ask" | "done" = "done") {
+    await updateSettings({ edge: { ...s.edge, ...patch } });
+    tryEdge(tone);
+  }
+
   let mood = $state<Mood>("awake");
   let moodTimer: ReturnType<typeof setTimeout> | undefined;
   function act(next: Mood) {
@@ -151,7 +157,7 @@
 
   function resetAppearance() {
     const d = DEFAULT_SETTINGS;
-    updateSettings({ notchStyle: d.notchStyle, shape: d.shape, notchSize: d.notchSize, fade: d.fade, textSize: d.textSize, motion: d.motion, accents: d.accents, useSystemAccent: false, followArtwork: false, glow: d.glow });
+    updateSettings({ notchStyle: d.notchStyle, shape: d.shape, notchSize: d.notchSize, fade: d.fade, textSize: d.textSize, motion: d.motion, accents: d.accents, useSystemAccent: false, followArtwork: false, glow: d.glow, edgeLight: d.edgeLight, edge: d.edge });
   }
 
   let confirmReset = $state(false);
@@ -545,18 +551,56 @@
         </div>
         <div class="row">
           {@render badge("layers")}
-          <div class="rt"><b>{t("set.edge")}</b><span>{t("set.edgeHint")}</span></div>
-          {#if s.edgeLight}
-            <button class="sbtn" onclick={() => emit("notch:edge", "ask")}>{t("set.edgeAsk")}</button>
-            <button class="sbtn" onclick={() => emit("notch:edge", "done")}>{t("set.edgeDone")}</button>
-          {/if}
-          <input class="switch" type="checkbox" checked={s.edgeLight} onchange={(e) => set("edgeLight", e.currentTarget.checked)} aria-label={t("set.edge")} />
-        </div>
-        <div class="row">
-          {@render badge("layers")}
           <div class="rt"><b>{t("set.fade")}</b><span>{t("set.fadeHint")}</span></div>
           <input class="switch" type="checkbox" checked={s.fade} onchange={(e) => set("fade", e.currentTarget.checked)} aria-label={t("set.fade")} />
         </div>
+      </div>
+
+      <p class="cap">{t("set.cap.edge")}</p>
+      <div class="card">
+        <div class="row">
+          {@render badge("sparkle")}
+          <div class="rt"><b>{t("set.edge")}</b><span>{t("set.edgeHint")}</span></div>
+          <input class="switch" type="checkbox" checked={s.edgeLight} onchange={(e) => set("edgeLight", e.currentTarget.checked)} aria-label={t("set.edge")} />
+        </div>
+        {#if s.edgeLight}
+          <div class="row">
+            {@render badge("motion")}
+            <div class="rt"><b>{t("set.edgeStyle")}</b><span>{t(`set.edge.${s.edge.style}Hint`)}</span></div>
+            <div class="seg" role="radiogroup" aria-label={t("set.edgeStyle")}>
+              {#each EDGE.style as id (id)}
+                <label><input type="radio" name="edge-style" checked={s.edge.style === id} onchange={() => setEdge({ style: id })} />{t(`set.edge.${id}`)}</label>
+              {/each}
+            </div>
+          </div>
+          {#each ["ask", "done"] as const as tone (tone)}
+            {@const name = t(`set.edge.${tone}`)}
+            <div class="row">
+              {@render badge("palette")}
+              <div class="rt"><b>{name}</b></div>
+              <div class="swatches" role="radiogroup" aria-label={name}>
+                {#each PRESETS as [color, label] (color)}
+                  <label class="sw" style:background={color}>
+                    <input type="radio" name="edge-{tone}" checked={s.edge[tone].toLowerCase() === color} onchange={() => setEdge({ [tone]: color }, tone)} aria-label={t(label)} />
+                  </label>
+                {/each}
+                <input type="color" value={s.edge[tone]} onchange={(e) => setEdge({ [tone]: e.currentTarget.value }, tone)} aria-label={t("set.custom", { name })} />
+              </div>
+              <button class="sbtn" onclick={() => tryEdge(tone)}>{t("set.edgeTry")}</button>
+            </div>
+          {/each}
+          {#each ["size", "speed"] as const as part (part)}
+            <div class="row">
+              {@render badge(part === "size" ? "resize" : "timer")}
+              <div class="rt"><b>{t(`set.edge.${part}`)}</b></div>
+              <div class="seg" role="radiogroup" aria-label={t(`set.edge.${part}`)}>
+                {#each EDGE[part] as value, i (value)}
+                  <label><input type="radio" name="edge-{part}" checked={s.edge[part] === value} onchange={() => setEdge({ [part]: value })} />{t(`set.edge.${part}.${i as 0 | 1 | 2}`)}</label>
+                {/each}
+              </div>
+            </div>
+          {/each}
+        {/if}
       </div>
     {:else if section === "companion"}
       <div class="preview stage" aria-hidden="true">

@@ -13,6 +13,12 @@ export const LOOK = {
   energy: ["calm", "normal", "lively"],
   sleep: [30, 60, 300, 0],
 } as const;
+export const EDGE = {
+  style: ["run", "meet", "chase", "draw", "pulse"],
+  size: [0.6, 1, 1.6],
+  speed: [1.5, 1, 0.65],
+} as const;
+export type Edge = { style: (typeof EDGE.style)[number]; ask: string; done: string; size: (typeof EDGE.size)[number]; speed: (typeof EDGE.speed)[number] };
 type Of<K extends keyof typeof LOOK> = (typeof LOOK)[K][number];
 export type Look = {
   eyes: Of<"eyes">;
@@ -34,6 +40,7 @@ export type Settings = {
   companion: boolean;
   look: Look;
   edgeLight: boolean;
+  edge: Edge;
   tabs: { id: TabId; on: boolean }[];
   openTo: "live" | "last" | "first";
   lastTab: TabId | "agents";
@@ -69,6 +76,7 @@ export const DEFAULT_SETTINGS: Settings = {
   companion: true,
   look: { eyes: "capsule", mouth: "none", wear: "none", color: "white", tint: "#64d2ff", size: 1, energy: "normal", sleep: 60, dance: false },
   edgeLight: true,
+  edge: { style: "run", ask: "#ff9f0a", done: "#30d158", size: 1, speed: 1 },
   tabs: TAB_IDS.map((id) => ({ id, on: true })),
   openTo: "last",
   lastTab: "media",
@@ -98,6 +106,20 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export const LOOK_SIZE = { min: 0.8, max: 1.4 };
 
+const HEX = /^#[0-9a-f]{6}$/i;
+
+function mergeEdge(saved: unknown): Edge {
+  const s = (saved && typeof saved === "object" ? saved : {}) as Partial<Edge>;
+  const d = DEFAULT_SETTINGS.edge;
+  return {
+    style: EDGE.style.includes(s.style!) ? s.style! : d.style,
+    ask: HEX.test(s.ask ?? "") ? s.ask! : d.ask,
+    done: HEX.test(s.done ?? "") ? s.done! : d.done,
+    size: EDGE.size.includes(s.size!) ? s.size! : d.size,
+    speed: EDGE.speed.includes(s.speed!) ? s.speed! : d.speed,
+  };
+}
+
 function mergeLook(saved: unknown): Look {
   const s = (saved && typeof saved === "object" ? saved : {}) as Partial<Look>;
   const d = DEFAULT_SETTINGS.look;
@@ -110,7 +132,7 @@ function mergeLook(saved: unknown): Look {
     color: one("color"),
     energy: one("energy"),
     sleep: one("sleep"),
-    tint: /^#[0-9a-f]{6}$/i.test(s.tint ?? "") ? s.tint! : d.tint,
+    tint: HEX.test(s.tint ?? "") ? s.tint! : d.tint,
     size: Math.min(LOOK_SIZE.max, Math.max(LOOK_SIZE.min, size)),
     dance: s.dance === true,
   };
@@ -128,6 +150,7 @@ export function mergeSettings(saved: unknown): Settings {
     lastTab: TAB_IDS.includes(s.lastTab as TabId) || s.lastTab === "agents" ? s.lastTab! : d.lastTab,
     notchSize: notchScale(s.notchSize),
     look: mergeLook(s.look),
+    edge: mergeEdge(s.edge),
     peeks: { ...d.peeks, ...s.peeks },
     accents: { ...d.accents, ...s.accents },
     water: { ...d.water, ...s.water },
