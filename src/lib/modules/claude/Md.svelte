@@ -37,6 +37,7 @@
   }
   p {
     margin: 0;
+    white-space: pre-line;
   }
   .h {
     font-weight: 650;

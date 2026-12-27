@@ -111,6 +111,9 @@ pub fn now_playing() -> Option<NowPlaying> {
                 position_ms = position_ms.min(duration_ms);
             }
         }
+        if !playing && title.is_empty() && artist.is_empty() {
+            return Err(windows::core::Error::empty());
+        }
         Ok(NowPlaying { title, artist, album, playing, position_ms, duration_ms, source_app, artwork })
     };
     read().ok()

@@ -65,7 +65,7 @@
     overflow: visible;
     pointer-events: none;
     z-index: 1;
-    --c: var(--accent-media);
+    --c: var(--accent-done);
   }
   .ask,
   .waiting {

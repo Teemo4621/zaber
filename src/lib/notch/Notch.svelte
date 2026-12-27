@@ -562,6 +562,9 @@
           {/each}
         </div>
         <span class="meta">
+          {#if asks().length}
+            <button class="btn solid answer" onclick={() => (asking = true)}>{t("claude.answer")}</button>
+          {/if}
           {#if keys}<span class="keys"><kbd>← →</kbd>{t("keys.tabs")}<kbd>Esc</kbd>{t("keys.close")}</span>{:else}
           {#if headphones}
             <span class="battery" title="{headphones.name} · {headphones.level}%">
@@ -931,6 +934,12 @@
     font-size: 13px;
     color: var(--notch-fg-dim);
     font-variant-numeric: tabular-nums;
+  }
+  .answer {
+    height: 26px;
+    padding: 0 12px;
+    font-size: 12px;
+    background: var(--accent-focus);
   }
   .battery {
     display: flex;

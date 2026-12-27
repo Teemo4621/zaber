@@ -37,7 +37,7 @@
     onkeydown={(e) => e.key === "Enter" && !e.isComposing && send()}
   />
   <button class="btn icon" aria-label={t("claude.replyClose")} onclick={() => answer(request, { kind: "pass" })}><Icon name="x" size={14} /></button>
-  <button class="btn solid" style:background="var(--accent-media)" disabled={!draft.text.trim()} onclick={send}>{t("claude.send")}</button>
+  <button class="btn solid" style:background="var(--accent-done)" disabled={!draft.text.trim()} onclick={send}>{t("claude.send")}</button>
 </div>
 <span class="time" aria-hidden="true"><span bind:this={bar}></span></span>
 
@@ -53,7 +53,7 @@
   .time span {
     display: block;
     height: 100%;
-    background: var(--accent-media);
+    background: var(--accent-done);
     transform-origin: left;
   }
 </style>

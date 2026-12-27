@@ -48,7 +48,7 @@ export function parseMd(source: string): Block[] {
     if (h) out.push({ kind: "h", level: h[1].length, spans: spans(h[2]) });
     else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) out.push({ kind: "hr" });
     else if (li) out.push({ kind: "li", depth: Math.min(3, Math.floor(li[1].length / 2)), mark: /\d/.test(li[2]) ? li[2] : "•", spans: spans(li[3]) });
-    else if (last?.kind === "p" && lines[i - 1]?.trim()) last.spans.push({ text: " ", style: "plain" }, ...spans(line.trim()));
+    else if (last?.kind === "p" && lines[i - 1]?.trim()) last.spans.push({ text: "\n", style: "plain" }, ...spans(line.trim()));
     else out.push({ kind: "p", spans: spans(line.trim().replace(/^>\s?/, "")) });
   }
   return out;

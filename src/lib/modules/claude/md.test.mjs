@@ -5,7 +5,7 @@ import { parseMd, spans } from "./md.ts";
 test("headings, lists, code and wrapped paragraphs", () => {
   const b = parseMd("# Plan\n\nfirst\nsecond\n\n- a\n  1. b\n\n```ts\n# not a heading\n```\n---");
   assert.deepEqual(b.map((x) => x.kind), ["h", "p", "li", "li", "code", "hr"]);
-  assert.equal(b[1].spans.map((s) => s.text).join(""), "first second");
+  assert.equal(b[1].spans.map((s) => s.text).join(""), "first\nsecond");
   assert.equal(b[3].depth, 1);
   assert.equal(b[4].text, "# not a heading");
 });
