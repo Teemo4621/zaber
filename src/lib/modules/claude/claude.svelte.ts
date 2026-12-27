@@ -55,10 +55,10 @@ export const asks = () => claude.queue.filter((r) => r.kind !== "reply");
 export const head = () => claude.queue.find((r) => r.id === claude.picked) ?? asks()[0] ?? claude.queue[0] ?? null;
 
 function drop(id: number) {
+  if (head()?.id === id) claude.typing = false;
   claude.queue = claude.queue.filter((q) => q.id !== id);
   delete claude.drafts[id];
   if (claude.picked === id) claude.picked = null;
-  if (!claude.queue.length) claude.typing = false;
 }
 
 let heldAt = 0;

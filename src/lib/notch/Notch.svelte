@@ -93,6 +93,15 @@
   let message = $state<Extract<PeekT, { kind: "notification" }> | null>(null);
   let asking = $state(false);
   const request = $derived(asking ? head() : null);
+  let armed = $state(false);
+  $effect(() => {
+    const id = request?.id;
+    armed = false;
+    if (id === undefined) return;
+    claude.picked = id;
+    const timer = setTimeout(() => (armed = true), 500);
+    return () => clearTimeout(timer);
+  });
   let intro = $state<"dot" | "pill" | "eyes" | "welcome" | null>("dot");
   const scale = $derived(settings.value.notchSize);
 
@@ -331,6 +340,7 @@
   function onKey(e: KeyboardEvent) {
     if (!keys) return;
     const typing = (e.target as HTMLElement).closest("input, textarea, select");
+    if (request && !armed) return e.preventDefault();
     if (e.key === "Escape") {
       e.preventDefault();
       if (request?.kind === "permission") answer(request, { kind: "deny" });
@@ -524,7 +534,7 @@
   {:else if intro && intro !== "eyes"}
   {:else if request}
     <div class="body" style:width="{inner.w}px" style:height="{inner.h}px" in:reveal={{ delay: 80, duration: 280 }} out:fade={{ duration: fadeMs(90) }}>
-      <ClaudePanel {request} {keys} />
+      <ClaudePanel {request} keys={keys && armed} />
     </div>
   {:else if message}
     <div class="body message" style:width="{inner.w}px" style:height="{inner.h}px" in:reveal={{ delay: 80, duration: 280 }} out:fade={{ duration: fadeMs(90) }}>
