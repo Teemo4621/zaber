@@ -73,7 +73,7 @@ test("repeats", () => {
 test("ordinary words and numbers stay in the title", () => {
   for (const text of [
     "อ่านหนังสือ 30 นาที", "ซื้อข้าวเที่ยง", "ทุกวันนี้ราคาเท่าไร", "daily report", "buy sun cream", "sat nav fix",
-    "version 14.05", "call 081-234-5678", "support 24/7", "ซื้อไข่ 12 ฟอง", "2 น้ำ", "march forward", "99:99 x", "ตีแบด",
+    "version 14.05", "call 081-234-5678", "support 24/7", "ซื้อไข่ 12 ฟอง", "2 น้ำ", "march forward", "99:99 x", "ตีแบด", "29/2 leap", "31 feb x",
   ]) is({ [text]: `task|${text}|2026-12-28||60` });
   assert.equal(parse("พรุ่งนี้ 14:00", NOW).title, "");
   assert.equal(parse("", NOW).title, "");

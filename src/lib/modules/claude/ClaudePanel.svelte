@@ -3,11 +3,11 @@
   import { t } from "$lib/i18n.svelte";
   import Icon from "$lib/Icon.svelte";
   import ChoiceView from "./ChoiceView.svelte";
-  import { answer, asks, claude, heading, type Request } from "./claude.svelte";
+  import { answer, asks, claude, heading, hold, type Request } from "./claude.svelte";
   import PlanView from "./PlanView.svelte";
   import ReplyView from "./ReplyView.svelte";
 
-  let { request, keys = false }: { request: Request; keys?: boolean } = $props();
+  let { request, armed, keys = false }: { request: Request; armed: boolean; keys?: boolean } = $props();
 
   let values = $state<Record<string, string | number | boolean>>({});
   $effect(() => {
@@ -26,7 +26,7 @@
   const isField = (e: FocusEvent) => (e.target as HTMLElement).matches("input");
 </script>
 
-<div class="ask" onfocusin={(e) => isField(e) && (claude.typing = true)} onfocusout={(e) => isField(e) && (claude.typing = false)}>
+<div class="ask" inert={!armed} oninput={() => hold(request)} onfocusin={(e) => isField(e) && (claude.typing = true)} onfocusout={(e) => isField(e) && (claude.typing = false)}>
   <div class="head">
     <span class="badge"><AgentLogo agent="claude" /></span>
     <span class="who">
@@ -50,6 +50,7 @@
     {:else}
       <pre class="code">{request.detail}</pre>
     {/if}
+    {#if request.rules.length}<span class="rules">{t("claude.alwaysRule", { rules: request.rules.join(", ") })}</span>{/if}
     {#if telling}
       <div class="actions">
         <button class="btn icon" aria-label={t("claude.back")} onclick={() => (telling = false)}><Icon name="x" size={14} /></button>
@@ -59,7 +60,7 @@
       </div>
     {:else}
     <div class="actions">
-      <button class="btn ghost" onclick={() => answer(request, { kind: "pass" })}>{t("claude.close")}</button>
+      <button class="btn icon" aria-label={t("claude.close")} title={t("claude.close")} onclick={() => answer(request, { kind: "pass" })}><Icon name="terminal" size={14} /></button>
       <button class="btn icon" aria-label={t("claude.tell")} title={t("claude.tell")} onclick={() => (telling = true)}><Icon name="pencil" size={14} /></button>
       <button class="btn" onclick={() => answer(request, { kind: "deny" })}>{t("claude.deny")}{#if keys}<kbd>Esc</kbd>{/if}</button>
       {#if request.canAlways}
@@ -101,6 +102,14 @@
 </div>
 
 <style>
+  .rules {
+    font-size: 12px;
+    color: var(--notch-fg-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: none;
+  }
   .ask :global(kbd) {
     font: inherit;
     font-size: 10px;

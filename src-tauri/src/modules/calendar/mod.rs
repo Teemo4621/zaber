@@ -31,11 +31,11 @@ pub fn first_url(text: &str) -> Option<String> {
 }
 
 #[tauri::command]
-pub fn calendar_events(from_ms: i64, days: i64) -> Result<Vec<Event>, String> {
+pub async fn calendar_events(from_ms: i64, days: i64) -> Result<Vec<Event>, String> {
     if !(1..=14).contains(&days) || from_ms < 0 {
         return Err("calendar range must be 1–14 days from a valid time".into());
     }
-    let mut events = platform::events(from_ms, days)?;
+    let mut events = tauri::async_runtime::spawn_blocking(move || platform::events(from_ms, days)).await.map_err(|e| e.to_string())??;
     events.sort_by_key(|e| e.start_ms);
     Ok(events)
 }

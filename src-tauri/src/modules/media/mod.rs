@@ -82,8 +82,8 @@ pub async fn media_icon() -> Option<String> {
 }
 
 #[tauri::command]
-pub fn media_now() -> Option<NowPlaying> {
-    let now = platform::now_playing();
+pub async fn media_now() -> Option<NowPlaying> {
+    let now = tauri::async_runtime::spawn_blocking(platform::now_playing).await.ok()?;
     remember(now.as_ref());
     now
 }
@@ -93,15 +93,15 @@ fn remember(now: Option<&NowPlaying>) {
 }
 
 #[tauri::command]
-pub fn media_control(action: &str, position_ms: Option<i64>) -> Result<(), String> {
-    let action = match (action, position_ms) {
+pub async fn media_control(action: String, position_ms: Option<i64>) -> Result<(), String> {
+    let action = match (action.as_str(), position_ms) {
         ("play_pause", _) => Action::PlayPause,
         ("next", _) => Action::Next,
         ("previous", _) => Action::Previous,
         ("seek", Some(ms)) if ms >= 0 => Action::Seek(ms),
         (other, _) => return Err(format!("invalid media action: {other}")),
     };
-    platform::control(action)
+    tauri::async_runtime::spawn_blocking(move || platform::control(action)).await.map_err(|e| e.to_string())?
 }
 
 fn changed(last: Option<&NowPlaying>, now: Option<&NowPlaying>, elapsed_ms: i64) -> bool {

@@ -22,6 +22,7 @@ export type Request = {
   fields: Field[];
   questions: Question[];
   canAlways: boolean;
+  rules: string[];
   seconds: number;
 };
 export type Answer =
@@ -75,7 +76,7 @@ export function panelSize(r: Request): { w: number; h: number } {
   const lines = (s: string, width: number) => s.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / width)), 0);
   if (r.kind === "plan") return { w: 560, h: 320 };
   if (r.kind === "reply") return { w: 520, h: 150 + Math.min(130, lines(r.detail, 72) * 19) };
-  if (r.kind === "permission") return { w: 480, h: 150 + Math.min(150, Math.max(46, lines(r.detail, 62) * 16 + 22)) };
+  if (r.kind === "permission") return { w: 480, h: 150 + (r.rules.length ? 26 : 0) + Math.min(150, Math.max(46, lines(r.detail, 62) * 16 + 22)) };
   if (r.kind === "choice") {
     const rows = r.questions.map((q) => 126 + lines(q.question, 66) * 18 + q.options.reduce((h, o) => h + (o.description ? 34 + lines(o.description, 74) * 16 : 34) + 6, 0));
     return { w: 540, h: Math.max(...rows) };

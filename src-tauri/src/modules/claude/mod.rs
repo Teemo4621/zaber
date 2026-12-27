@@ -70,6 +70,7 @@ pub struct Request {
     pub fields: Vec<Field>,
     pub questions: Vec<Question>,
     pub can_always: bool,
+    pub rules: Vec<String>,
     pub seconds: u64,
 }
 
@@ -197,12 +198,15 @@ fn read_settings(path: &Path) -> Result<Value, String> {
 pub fn claude_hook(app: AppHandle, on: bool) -> Result<bool, String> {
     let path = settings_path(&app)?;
     let current = read_settings(&path)?;
-    let next = if on { hooks::install(current, PORT, &token(&app)?)? } else { hooks::remove(current, &hooks::url_prefix(PORT)) };
+    let token = token(&app)?;
+    let next = if on { hooks::install(current, PORT, &token)? } else { hooks::remove(current, &hooks::url_prefix(PORT)) };
     write_settings(&path, &next)?;
-    Ok(hooks::installed(&next, PORT))
+    Ok(hooks::installed(&next, PORT, &token))
 }
 
 fn write_settings(path: &Path, next: &Value) -> Result<(), String> {
+    let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let path = real.as_path();
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
@@ -211,6 +215,9 @@ fn write_settings(path: &Path, next: &Value) -> Result<(), String> {
     }
     let tmp = path.with_extension("json.zaber-tmp");
     fs::write(&tmp, serde_json::to_string_pretty(next).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string())?;
+    if let Ok(meta) = fs::metadata(path) {
+        fs::set_permissions(&tmp, meta.permissions()).map_err(|e| e.to_string())?;
+    }
     fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
@@ -233,11 +240,12 @@ pub fn antigravity_hook_status(app: AppHandle) -> bool {
 }
 
 fn upgrade_hooks(app: &AppHandle) {
-    let stale = settings_path(app).and_then(|p| read_settings(&p)).is_ok_and(|s| hooks::outdated(&s, PORT));
+    let Ok(token) = token(app) else { return };
+    let stale = settings_path(app).and_then(|p| read_settings(&p)).is_ok_and(|s| hooks::outdated(&s, PORT, &token));
     if stale {
         let _ = claude_hook(app.clone(), true);
     }
-    let stale = token(app).is_ok_and(|t| antigravity_path(app).and_then(|p| read_settings(&p)).is_ok_and(|s| antigravity::outdated(&s, PORT, &t)));
+    let stale = antigravity_path(app).and_then(|p| read_settings(&p)).is_ok_and(|s| antigravity::outdated(&s, PORT, &token));
     if stale {
         let _ = antigravity_hook(app.clone(), true);
     }
@@ -245,11 +253,8 @@ fn upgrade_hooks(app: &AppHandle) {
 
 #[tauri::command]
 pub fn claude_hook_status(app: AppHandle) -> bool {
-    settings_path(&app)
-        .ok()
-        .and_then(|p| fs::read_to_string(p).ok())
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .is_some_and(|v| hooks::installed(&v, PORT))
+    let Ok(token) = token(&app) else { return false };
+    settings_path(&app).and_then(|p| read_settings(&p)).is_ok_and(|v| hooks::installed(&v, PORT, &token))
 }
 
 fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -310,14 +315,29 @@ fn detail(tool: &str, input: &Value) -> (String, bool) {
         "Edit" => (format!("{}\n{}", text("file_path"), edit(input)), true),
         "MultiEdit" => (format!("{}\n{}", text("file_path"), input["edits"].as_array().map(|l| l.iter().map(edit).collect::<String>()).unwrap_or_default()), true),
         "Write" => (format!("{}\n{}", text("file_path"), mark('+', text("content"))), true),
-        "Bash" | "PowerShell" if !text("description").is_empty() => (format!("{}\n\n# {}", text("command"), text("description")), false),
-        _ => match ["command", "file_path", "url", "pattern", "path", "query", "prompt"].iter().find_map(|k| input[*k].as_str()) {
-            Some(s) => (s.to_string(), false),
-            None if input.is_null() => (tool.to_string(), false),
-            None => (serde_json::to_string_pretty(input).unwrap_or_default(), false),
+        "Bash" | "PowerShell" if !text("command").is_empty() => {
+            let about = Some(text("description")).filter(|d| !d.is_empty()).map(str::to_string);
+            let flags = ["dangerouslyDisableSandbox", "run_in_background"].iter().filter(|k| input[**k] == true).map(|k| k.to_string());
+            let notes: String = about.into_iter().chain(flags).map(|n| format!("\n# {n}")).collect();
+            (if notes.is_empty() { text("command").to_string() } else { format!("{}\n{notes}", text("command")) }, false)
+        }
+        _ => match input.as_object() {
+            Some(o) if o.len() == 1 && o.values().all(Value::is_string) => (o.values().filter_map(Value::as_str).collect(), false),
+            Some(o) if !o.is_empty() => (serde_json::to_string_pretty(input).unwrap_or_default(), false),
+            _ => (tool.to_string(), false),
         },
     };
-    (clip(body.trim_end(), DETAIL), diff)
+    let body = body.trim_end();
+    let hidden = body.chars().count().saturating_sub(DETAIL);
+    (if hidden > 0 { format!("{}\n… {hidden} more characters, see the terminal", clip(body, DETAIL)) } else { body.to_string() }, diff)
+}
+
+fn rules(suggestions: &[Value]) -> Vec<String> {
+    let name = |r: &Value| {
+        let tool = r["toolName"].as_str()?;
+        Some(r["ruleContent"].as_str().map_or(tool.to_string(), |c| format!("{tool}({c})")))
+    };
+    suggestions.iter().filter(|s| s["behavior"] == "allow").flat_map(|s| s["rules"].as_array().into_iter().flatten()).filter_map(name).collect()
 }
 
 fn tail(path: &str, bytes: u64) -> Option<String> {
@@ -401,6 +421,7 @@ fn request(kind: &'static str, body: &Value, tool: Option<&str>) -> Request {
         fields: Vec::new(),
         questions: Vec::new(),
         can_always: false,
+        rules: Vec::new(),
         seconds: 0,
     }
 }
@@ -710,6 +731,7 @@ fn serve(app: &AppHandle, stream: TcpStream, token: &str) -> std::io::Result<()>
             req.summary = summary(tool, &input);
             (req.detail, req.diff) = detail(tool, &input);
             req.can_always = suggestions.iter().any(|s| s["behavior"] == "allow");
+            req.rules = rules(&suggestions);
             ask(app, &stream, req, input, suggestions, wait)
         }
         _ => respond(&stream, "404 Not Found", ""),
@@ -779,7 +801,13 @@ mod tests {
         let (text, diff) = detail("Edit", &json!({ "file_path": "a.ts", "old_string": "a\nb", "new_string": "c" }));
         assert_eq!((text.as_str(), diff), ("a.ts\n-a\n-b\n+c", true));
         assert_eq!(detail("Bash", &json!({ "command": "npm i", "description": "Install" })).0, "npm i\n\n# Install");
-        assert!(detail("Write", &json!({ "file_path": "a", "content": "x\n".repeat(20_000) })).0.len() <= DETAIL);
+        assert_eq!(detail("Bash", &json!({ "command": "rm x", "dangerouslyDisableSandbox": true })).0, "rm x\n\n# dangerouslyDisableSandbox");
+        assert_eq!(detail("Read", &json!({ "file_path": "a.ts" })).0, "a.ts");
+        assert!(detail("mcp__fs__write_file", &json!({ "path": "a", "content": "secret" })).0.contains("secret"), "nothing hidden");
+        let long = detail("Write", &json!({ "file_path": "a", "content": "x\n".repeat(20_000) })).0;
+        assert!(long.ends_with("more characters, see the terminal") && long.chars().count() < DETAIL + 60);
+        let always = [json!({ "behavior": "allow", "rules": [{ "toolName": "Bash", "ruleContent": "npm test:*" }, { "toolName": "Read" }] }), json!({ "behavior": "deny", "rules": [{ "toolName": "X" }] })];
+        assert_eq!(rules(&always), ["Bash(npm test:*)", "Read"]);
     }
 
     #[test]

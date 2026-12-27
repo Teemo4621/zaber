@@ -35,7 +35,8 @@
 
   function onKey(e: KeyboardEvent) {
     if (!keys || e.repeat || (e.target as HTMLElement).closest("input")) return;
-    const o = q.options[+e.key - 1];
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const o = q.options[+(/^(?:Digit|Numpad)(\d)$/.exec(e.code)?.[1] ?? 0) - 1];
     if (o) pick(o.label);
     else if (e.key === "Enter" && !(e.target as HTMLElement).closest("button")) next();
     else if (e.key === "Backspace" && draft.step) draft.step--;

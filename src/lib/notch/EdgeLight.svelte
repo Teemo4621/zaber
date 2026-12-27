@@ -4,7 +4,7 @@
   import { media, mediaUi } from "$lib/modules/media/media.svelte";
   import { edge, needsYou } from "./edge.svelte";
 
-  let { w, h, radius, ear, island, waiting }: { w: number; h: number; radius: number; ear: number; island: boolean; waiting: boolean } = $props();
+  let { w, h, radius, ear, island, waiting, solid = false }: { w: number; h: number; radius: number; ear: number; island: boolean; waiting: boolean; solid?: boolean } = $props();
 
   const r = $derived(Math.min(radius, h / 2, w / 2));
   const path = $derived(
@@ -69,6 +69,7 @@
 </script>
 
 <svg class="edge" class:waiting class:lit style:--c={tint} width={w} height={h} aria-hidden="true">
+  {#if solid}<path class="solid" d={path} />{/if}
   <g class="halo">
     <g bind:this={halo} class="flash">
       {@render ring()}
@@ -111,6 +112,10 @@
     stroke: var(--c);
     stroke-linecap: round;
     transition: stroke 600ms ease-out;
+  }
+  .solid {
+    fill: var(--notch-bg);
+    stroke: none;
   }
   .core {
     stroke: color-mix(in srgb, var(--c) 35%, white);

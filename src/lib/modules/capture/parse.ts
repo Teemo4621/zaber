@@ -71,6 +71,7 @@ export function parse(input: string, now = new Date()): Parsed {
   }
 
   if (!day) {
+    const before = rest;
     if (take(`มะรืน(?:นี้)?|${L}day\\s+after\\s+tomorrow${R}`)) (day = addDays(today, 2)), (named = true);
     else if (take(`พรุ่งนี้|${L}(?:tomorrow|tmr)${R}`)) (day = addDays(today, 1)), (named = true);
     else if (take(`(?<!ทุก)วันนี้|${L}today${R}`)) (day = today), (named = true);
@@ -81,6 +82,7 @@ export function parse(input: string, now = new Date()): Parsed {
       onDate(+m[1], m[2] ? nameOf(MONTHS, m[2]) : nameOf(THAI_MONTHS, m[3]), m[4] ? +m[4] : undefined);
     else if ((m = take(`${L}(?:on\\s+)?(${anyOf(MONTHS)})\\s+(\\d{1,2})${R}`))) onDate(+m[2], nameOf(MONTHS, m[1]));
     else if ((m = take(`${L}(?!24/7)(?:on\\s+|วันที่\\s*)?(0?[1-9]|[12]\\d|3[01])/(0?[1-9]|1[0-2])(?:/(\\d{4}))?${R}`))) onDate(+m[1], +m[2] - 1, m[3] ? +m[3] : undefined);
+    if (!day) rest = before;
   }
 
   const clock = (h: string, min = "0", half = "") => {

@@ -149,13 +149,18 @@ fn open_settings(app: &AppHandle) -> tauri::Result<()> {
         w.show()?;
         return w.set_focus();
     }
-    WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings".into()))
+    static OPENING: AtomicBool = AtomicBool::new(false);
+    if OPENING.swap(true, Ordering::Relaxed) {
+        return Ok(());
+    }
+    let built = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings".into()))
         .title("Zaber Settings")
         .inner_size(920.0, 680.0)
-        .min_inner_size(560.0, 480.0)
+        .min_inner_size(720.0, 480.0)
         .theme(Some(Theme::Dark))
-        .build()?;
-    Ok(())
+        .build();
+    OPENING.store(false, Ordering::Relaxed);
+    built.map(|_| ())
 }
 
 pub fn setup(app: &AppHandle, win: &WebviewWindow) -> tauri::Result<()> {

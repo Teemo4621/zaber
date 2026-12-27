@@ -380,10 +380,10 @@
       else closeKeys();
       return;
     }
-    if (typing || e.repeat) return;
+    if (typing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (request?.kind === "permission") {
-      if (e.key === "Enter") answer(request, { kind: "allow", always: false });
-      else if (e.key.toLowerCase() === "a" && request.canAlways) answer(request, { kind: "allow", always: true });
+      if (e.key === "Enter" && !(e.target as HTMLElement).closest("button")) answer(request, { kind: "allow", always: false });
+      else if (e.code === "KeyA" && request.canAlways) answer(request, { kind: "allow", always: true });
     } else if (expanded && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       e.preventDefault();
       step(e.key === "ArrowLeft" ? -1 : 1);
@@ -541,7 +541,7 @@
   style:--radius="{radius}px"
   style:--inset="{inset}px"
   bind:this={el}
-  oncontextmenu={(e) => (e.preventDefault(), invoke("settings_open"))}
+  oncontextmenu={(e) => e.preventDefault()}
   onclick={peekClick}
 >
   {#if aura}<Aura color={aura} />{/if}
@@ -559,7 +559,7 @@
       <span class="hints">
         <kbd>{t("welcome.hover")}</kbd>{t("welcome.hoverHint")}
         <kbd>{t("welcome.scroll")}</kbd>{t("welcome.scrollHint")}
-        <kbd>{t("welcome.right")}</kbd>{t("welcome.rightHint")}
+        <kbd class="gear"><Icon name="gear" size={13} /></kbd>{t("welcome.gearHint")}
       </span>
       <button class="btn solid" style:background="var(--notch-fg)" onclick={endIntro}>{t("welcome.ok")}</button>
     </div>
@@ -570,7 +570,7 @@
     </div>
   {:else if request}
     <div class="body" style:width="{inner.w}px" style:height="{inner.h}px" in:reveal={{ delay: 80, duration: 280 }} out:fade={{ duration: fadeMs(90) }}>
-      <ClaudePanel {request} keys={keys && armed} />
+      <ClaudePanel {request} {armed} keys={keys && armed} />
     </div>
   {:else if message}
     <div class="body message" style:width="{inner.w}px" style:height="{inner.h}px" in:reveal={{ delay: 80, duration: 280 }} out:fade={{ duration: fadeMs(90) }}>
@@ -611,7 +611,7 @@
           {#if asks().length}
             <button class="btn solid answer" onclick={() => (asking = true)}>{t("claude.answer")}</button>
           {/if}
-          {#if keys}<span class="keys"><kbd>← →</kbd>{t("keys.tabs")}<kbd>Esc</kbd>{t("keys.close")}</span>{:else}
+          {#if keys}<span class="keys"><kbd>← →</kbd>{t("keys.tabs")}<kbd>Esc</kbd>{t("keys.close")}</span>{:else if !asks().length}
           {#if headphones}
             <span class="battery" title="{headphones.name} · {headphones.level}%">
               <Icon name="headphones" size={14} /><span style:color={headphones.level <= 20 ? "var(--accent-alert)" : undefined}>{headphones.level}%</span>
@@ -624,6 +624,7 @@
           {/if}
           <span>{clock()}</span>
           {/if}
+          <button class="tab" aria-label={t("set.title")} title={t("set.title")} onclick={() => invoke("settings_open")}><Icon name="gear" size={16} /></button>
         </span>
       </div>
       <div class="page" role="tabpanel">
@@ -846,6 +847,10 @@
     background: var(--notch-surface);
     border: 1px solid #ffffff26;
   }
+  .hints .gear {
+    display: grid;
+    padding: 3px 6px;
+  }
   .hints kbd:not(:first-child) {
     margin-left: 6px;
   }
@@ -979,7 +984,7 @@
   .meta {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 6px;
     font-size: 13px;
     color: var(--notch-fg-dim);
     font-variant-numeric: tabular-nums;
