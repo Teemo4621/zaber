@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fly } from "svelte/transition";
   import Icon from "$lib/Icon.svelte";
+  import TimeSpin from "$lib/TimeSpin.svelte";
   import { reduceMotion } from "$lib/theme.svelte";
   import { locale, t } from "$lib/i18n.svelte";
   import { addTask, removeTask, renameTask, setDone, today, visibleTasks } from "./todo.svelte";
@@ -33,11 +34,6 @@
     if (!time) time = soon();
     picking = !picking;
   }
-  function step(min: number) {
-    const [h, m] = (time || soon()).split(":").map(Number);
-    const total = (((h * 60 + m + min) % 1440) + 1440) % 1440;
-    time = `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
-  }
   function inMinutes(min: number) {
     time = hm(new Date(Date.now() + min * 60_000));
     picking = false;
@@ -54,15 +50,7 @@
   </form>
   {#if picking}
     <div class="picker" transition:fly={{ y: -6, duration: reduceMotion() ? 0 : 160 }}>
-      <div class="spin" role="group" aria-label={t("todo.dueTime")}>
-        <button type="button" class="ibtn" aria-label={t("todo.earlier")} onclick={() => step(-60)}><Icon name="down" size={14} /></button>
-        <b>{time.slice(0, 2)}</b>
-        <button type="button" class="ibtn" aria-label={t("todo.later")} onclick={() => step(60)}><Icon name="up" size={14} /></button>
-        <span class="colon">:</span>
-        <button type="button" class="ibtn" aria-label={t("todo.earlier")} onclick={() => step(-5)}><Icon name="down" size={14} /></button>
-        <b>{time.slice(3, 5)}</b>
-        <button type="button" class="ibtn" aria-label={t("todo.later")} onclick={() => step(5)}><Icon name="up" size={14} /></button>
-      </div>
+      <TimeSpin bind:time />
       <div class="chips">
         <button type="button" class="chip" onclick={() => inMinutes(15)}>{t("todo.in", { n: 15 })}</button>
         <button type="button" class="chip" onclick={() => inMinutes(60)}>{t("todo.in", { n: 60 })}</button>
@@ -180,33 +168,6 @@
     border-radius: 12px;
     background: var(--notch-surface);
   }
-  .spin {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    font-variant-numeric: tabular-nums;
-  }
-  .spin b {
-    width: 24px;
-    text-align: center;
-    font-size: 16px;
-  }
-  .colon {
-    color: var(--notch-fg-dim);
-    margin: 0 2px;
-  }
-  .ibtn {
-    width: 24px;
-    height: 24px;
-    border-radius: 7px;
-    display: grid;
-    place-items: center;
-    color: var(--notch-fg-dim);
-  }
-  .ibtn:hover {
-    background: #ffffff14;
-    color: var(--notch-fg);
-  }
   .chips {
     display: flex;
     gap: 4px;
@@ -282,7 +243,7 @@
       0 0 12px color-mix(in srgb, var(--accent-media) 60%, transparent);
   }
   .title {
-    flex: 1;
+    margin-right: auto;
     min-width: 0;
     white-space: nowrap;
     overflow: hidden;

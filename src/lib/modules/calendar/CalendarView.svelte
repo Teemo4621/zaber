@@ -1,6 +1,7 @@
 <script lang="ts">
   import { openUrl } from "@tauri-apps/plugin-opener";
   import Icon from "$lib/Icon.svelte";
+  import TimeSpin from "$lib/TimeSpin.svelte";
   import { locale, t } from "$lib/i18n.svelte";
   import { dueAt, setDone, today as todayKey, todo, type Task } from "$lib/modules/todo/todo.svelte";
   import { addAppointment, calendar, clock, loadWeek, onDay, refreshCalendar, removeAppointment, skipAppointment, startOfWeek, tomorrowFirst } from "./calendar.svelte";
@@ -44,6 +45,11 @@
 
   let title = $state("");
   let at = $state("");
+  let picking = $state(false);
+  function openPicker() {
+    if (!at) at = `${String((new Date().getHours() + 1) % 24).padStart(2, "0")}:00`;
+    picking = !picking;
+  }
   let minutes = $state(60);
   let repeat = $state<Repeat>();
   const length = $derived(minutes % 60 ? `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}` : t("cal.hours", { n: minutes / 60 }));
@@ -53,6 +59,7 @@
     day = firstDay(day, repeat);
     title = "";
     at = "";
+    picking = false;
     minutes = 60;
     repeat = undefined;
   }
@@ -92,10 +99,20 @@
     <form onsubmit={submit}>
       <div class="line">
         <input class="field" bind:value={title} placeholder={t("cal.add")} aria-label={t("cal.newEvent")} maxlength="200" />
-        <input class="field at" type="time" bind:value={at} aria-label={t("cal.time")} />
+        <button type="button" class="when" class:set={at} class:open={picking} aria-label={t("cal.time")} aria-expanded={picking} onclick={openPicker}>
+          <Icon name="clock" size={14} />{at || t("todo.time")}
+        </button>
         <button class="btn icon small" type="submit" aria-label={t("cal.newEvent")} disabled={!title.trim()}><Icon name="plus" size={14} /></button>
       </div>
-      {#if title.trim()}
+      {#if picking}
+        <div class="line picker">
+          <TimeSpin bind:time={at} />
+          <span class="end">
+            <button type="button" class="chip" onclick={() => ((at = ""), (picking = false))}>{t("cal.allDay")}</button>
+            <button type="button" class="chip on ok" aria-label={t("todo.setTime")} onclick={() => (picking = false)}><Icon name="check" size={14} /></button>
+          </span>
+        </div>
+      {:else if title.trim()}
         {#if at}
           <div class="line" role="group" aria-label={t("cal.length")}>
             <button type="button" class="mini" aria-label={t("cal.shorter")} disabled={minutes <= 15} onclick={() => (minutes -= 15)}><Icon name="down" size={14} /></button>
@@ -134,9 +151,9 @@
         {#each rows as { event: e, task } (task ?? e)}
           {#if task}
             <li class:done={task.done}>
-              <time class:late={!task.done && (task.day < todayKey() || (dueAt(task) ?? Infinity) <= now)}>{task.time ?? ""}</time>
-              <button class="check" role="checkbox" aria-checked={task.done} aria-label={task.title} onclick={() => setDone(task.id, !task.done)}><span class:on={task.done}><Icon name="check" size={10} /></span></button>
+              <button class="check" role="checkbox" aria-checked={task.done} aria-label={task.title} onclick={() => setDone(task.id, !task.done)}><span class:on={task.done}><Icon name="check" size={12} /></span></button>
               <span class="what">{task.title}</span>
+              {#if task.time}<time class:late={!task.done && (task.day < todayKey() || (dueAt(task) ?? Infinity) <= now)}>{task.time}</time>{/if}
             </li>
           {:else if e}
             {@const live = isToday && e.startMs <= now}
@@ -148,12 +165,12 @@
                 <button class="chip warn" onclick={() => removeAppointment(e.id!)}>{t("cal.deleteAll")}</button>
                 <button class="mini" aria-label={t("cal.keep")} onclick={() => (deleting = null)}><Icon name="x" size={14} /></button>
               {:else}
-                <time>{e.allDay ? t("cal.allDay") : live ? t("cal.now") : time(e.startMs)}</time>
                 <i style:background={e.color}></i>
                 <span class="what">
                   {e.title}
                   {#if live && !e.allDay}<small>{t("cal.until", { time: time(e.endMs) })}{e.location && !e.link ? ` · ${e.location}` : ""}</small>{/if}
                 </span>
+                <time>{e.allDay ? t("cal.allDay") : live ? t("cal.now") : time(e.startMs)}</time>
                 {#if e.repeat}<span class="again" title={t(`cal.every.${e.repeat}`)}><Icon name="reset" size={12} /></span>{/if}
                 {#if e.link}
                   <button class="btn solid join" onclick={() => openUrl(e.link!)}>{t("cal.join")}</button>
@@ -321,11 +338,52 @@
     outline: none;
     border-color: #ffffff4d;
   }
-  .field.at {
+  .when {
     flex: none;
-    width: 100px;
-    padding: 0 6px;
-    font-size: 12px;
+    height: 28px;
+    padding: 0 9px;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    border-radius: 9px;
+    border: 1px solid #ffffff22;
+    background: var(--notch-surface);
+    color: var(--notch-fg-dim);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    transition:
+      background-color 150ms ease-out,
+      color 150ms ease-out;
+  }
+  .when:hover,
+  .when.open {
+    background: #2c2c2e;
+  }
+  .when.set {
+    color: var(--accent-focus);
+    border-color: color-mix(in srgb, var(--accent-focus) 40%, transparent);
+  }
+  .picker {
+    justify-content: space-between;
+    gap: 0;
+    padding: 4px;
+    border-radius: 10px;
+    background: var(--notch-surface);
+  }
+  .picker :global(.ibtn) {
+    width: 20px;
+  }
+  .end {
+    display: flex;
+    gap: 4px;
+  }
+  .end .chip {
+    padding: 0 8px;
+  }
+  .end .ok {
+    width: 26px;
+    padding: 0;
   }
   .mini {
     width: 24px;
@@ -356,8 +414,8 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 36px;
-    padding: 0 8px;
+    min-height: 32px;
+    padding: 0 4px;
     border-radius: 10px;
     font-size: 13px;
   }
@@ -365,7 +423,6 @@
     background: #ffffff0f;
   }
   time {
-    width: 46px;
     flex: none;
     font-size: 12px;
     color: var(--notch-fg-dim);
@@ -375,18 +432,17 @@
     color: var(--accent-focus);
   }
   .check {
-    width: 24px;
+    width: 18px;
     height: 32px;
-    margin: 0 -10px;
     flex: none;
     display: grid;
     place-items: center;
   }
   .check span {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     box-sizing: border-box;
-    border-radius: 5px;
+    border-radius: 6px;
     border: 1.5px solid #ffffff59;
     display: grid;
     place-items: center;
@@ -413,6 +469,7 @@
     color: var(--notch-fg-dim);
   }
   i {
+    margin: 0 7px;
     width: 4px;
     height: 22px;
     border-radius: 2px;
