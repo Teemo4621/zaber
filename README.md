@@ -49,7 +49,7 @@ Settings → Privacy & Security → Open Anyway.
 ## Uninstall
 
 In Zaber, open Settings (from the tray icon, or by right-clicking the notch), go to General and
-click Uninstall. This removes the app along with its Claude Code hooks and its launch-at-login
+click Uninstall. This removes the app along with its Claude Code and Antigravity hooks and its launch-at-login
 entry. On Windows you can also uninstall it from Settings → Apps → Installed apps.
 
 ## Build from source

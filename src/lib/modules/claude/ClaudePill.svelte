@@ -21,7 +21,7 @@
 {#if head}
   <div class="pill">
     <span class="what">
-      {#key head.detail}<span class="logo"><AgentLogo agent="claude" size={16} /></span>{/key}
+      {#key head.detail}<span class="logo"><AgentLogo agent={head.agent} size={16} /></span>{/key}
       <span class="ellipsis">{head.project}</span>
       {#if list.length > 1}<span class="count">{list.length}</span>{/if}
     </span>

@@ -17,8 +17,10 @@ export const EDGE = {
   style: ["run", "meet", "chase", "draw", "pulse"],
   size: [0.6, 1, 1.6],
   speed: [1.5, 1, 0.65],
+  cues: ["ask", "done", "song", "focus", "due", "notification", "battery"],
 } as const;
-export type Edge = { style: (typeof EDGE.style)[number]; ask: string; done: string; size: (typeof EDGE.size)[number]; speed: (typeof EDGE.speed)[number] };
+export type EdgeCue = (typeof EDGE.cues)[number];
+export type Edge = { on: Record<EdgeCue, boolean>; artwork: boolean; music: boolean; style: (typeof EDGE.style)[number]; ask: string; done: string; size: (typeof EDGE.size)[number]; speed: (typeof EDGE.speed)[number] };
 type Of<K extends keyof typeof LOOK> = (typeof LOOK)[K][number];
 export type Look = {
   eyes: Of<"eyes">;
@@ -76,7 +78,7 @@ export const DEFAULT_SETTINGS: Settings = {
   companion: true,
   look: { eyes: "capsule", mouth: "none", wear: "none", color: "white", tint: "#64d2ff", size: 1, energy: "normal", sleep: 60, dance: false },
   edgeLight: true,
-  edge: { style: "run", ask: "#ff9f0a", done: "#30d158", size: 1, speed: 1 },
+  edge: { on: { ask: true, done: true, song: false, focus: false, due: false, notification: false, battery: false }, artwork: false, music: false, style: "run", ask: "#ff9f0a", done: "#30d158", size: 1, speed: 1 },
   tabs: TAB_IDS.map((id) => ({ id, on: true })),
   openTo: "last",
   lastTab: "media",
@@ -111,7 +113,11 @@ const HEX = /^#[0-9a-f]{6}$/i;
 function mergeEdge(saved: unknown): Edge {
   const s = (saved && typeof saved === "object" ? saved : {}) as Partial<Edge>;
   const d = DEFAULT_SETTINGS.edge;
+  const on = (s.on && typeof s.on === "object" ? s.on : {}) as Partial<Edge["on"]>;
   return {
+    on: Object.fromEntries(EDGE.cues.map((c) => [c, typeof on[c] === "boolean" ? on[c] : d.on[c]])) as Edge["on"],
+    artwork: s.artwork === true,
+    music: s.music === true,
     style: EDGE.style.includes(s.style!) ? s.style! : d.style,
     ask: HEX.test(s.ask ?? "") ? s.ask! : d.ask,
     done: HEX.test(s.done ?? "") ? s.done! : d.done,

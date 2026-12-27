@@ -65,6 +65,8 @@ pub fn run() {
             modules::claude::claude_hook,
             modules::claude::claude_hook_status,
             modules::claude::claude_usage,
+            modules::claude::antigravity_hook,
+            modules::claude::antigravity_hook_status,
             modules::status::status_now,
             modules::status::status_volume_keys,
             modules::notify::notify_access,

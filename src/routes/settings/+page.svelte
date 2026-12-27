@@ -7,7 +7,7 @@
   import AgentLogo, { AGENTS, type AgentId } from "$lib/agents/AgentLogo.svelte";
   import Icon, { type IconName } from "$lib/Icon.svelte";
   import { t, type TKey } from "$lib/i18n.svelte";
-  import { DEFAULT_SETTINGS, EDGE, LOOK, LOOK_SIZE, NOTCH_SIZE, settings, updateSettings, type Edge, type Look, type PeekKind, type Settings, type TabId } from "$lib/settings.svelte";
+  import { DEFAULT_SETTINGS, EDGE, LOOK, LOOK_SIZE, NOTCH_SIZE, settings, updateSettings, type Edge, type EdgeCue, type Look, type PeekKind, type Settings, type TabId } from "$lib/settings.svelte";
   import Face, { type Mood } from "$lib/notch/Face.svelte";
   import { status } from "$lib/status.svelte";
   import { checkForUpdate, installUpdate, updater } from "$lib/update.svelte";
@@ -37,7 +37,7 @@
   );
   const page = $derived(NAV.find((n) => n.id === section)!);
 
-  const OTHER_AGENTS: AgentId[] = ["codex", "antigravity", "hermes", "opencode"];
+  const OTHER_AGENTS: AgentId[] = ["codex", "hermes", "opencode"];
   const FEATURES: Record<TabId, { icon: IconName }> = {
     media: { icon: "music" },
     calendar: { icon: "calendar" },
@@ -102,6 +102,18 @@
     }
   }
 
+  let agyOn = $state(false);
+  let agyError = $state("");
+  invoke<boolean>("antigravity_hook_status").then((on) => (agyOn = on)).catch(() => {});
+  async function setAgy(on: boolean) {
+    agyError = "";
+    try {
+      agyOn = await invoke<boolean>("antigravity_hook", { on });
+    } catch (e) {
+      agyError = String(e);
+    }
+  }
+
   let version = $state("");
   getVersion().then((v) => (version = v)).catch(() => {});
 
@@ -126,10 +138,15 @@
     }
   }
 
-  const tryEdge = (tone: "ask" | "done") => emit("notch:edge", tone);
+  const tryEdge = (cue: EdgeCue) => emit("notch:edge", cue);
   async function setEdge(patch: Partial<Edge>, tone: "ask" | "done" = "done") {
     await updateSettings({ edge: { ...s.edge, ...patch } });
     tryEdge(tone);
+  }
+
+  async function setCue(cue: EdgeCue, on: boolean) {
+    await updateSettings({ edge: { ...s.edge, on: { ...s.edge.on, [cue]: on } } });
+    if (on) tryEdge(cue);
   }
 
   let mood = $state<Mood>("awake");
@@ -431,6 +448,17 @@
           </div>
         {/if}
         <div class="row">
+          <span class="rb"><AgentLogo agent="antigravity" size={18} /></span>
+          <div class="rt"><b>{t("set.agy")}</b><span>{t("set.agyHint")}</span></div>
+          <input class="switch" type="checkbox" checked={agyOn} onchange={(e) => setAgy(e.currentTarget.checked)} aria-label={t("set.agy")} />
+        </div>
+        {#if agyError}
+          <div class="row small">
+            {@render badge("info")}
+            <div class="rt"><span>{t("set.agyError", { e: agyError })}</span></div>
+          </div>
+        {/if}
+        <div class="row">
           {@render badge("sparkle")}
           <div class="rt">
             <b>{t("set.agents")}</b><span>{t("set.agentsHint")}</span>
@@ -564,6 +592,27 @@
           <input class="switch" type="checkbox" checked={s.edgeLight} onchange={(e) => set("edgeLight", e.currentTarget.checked)} aria-label={t("set.edge")} />
         </div>
         {#if s.edgeLight}
+          <div class="row">
+            {@render badge("bell")}
+            <div class="rt">
+              <b>{t("set.edgeOn")}</b><span>{t("set.edgeOnHint")}</span>
+              <span class="agents" role="group" aria-label={t("set.edgeOn")}>
+                {#each EDGE.cues as cue (cue)}
+                  <label class="agent cue"><input type="checkbox" checked={s.edge.on[cue]} onchange={(e) => setCue(cue, e.currentTarget.checked)} />{t(`set.edgeOn.${cue}`)}</label>
+                {/each}
+              </span>
+            </div>
+          </div>
+          <div class="row">
+            {@render badge("music")}
+            <div class="rt"><b>{t("set.edgeMusic")}</b><span>{t("set.edgeMusicHint")}</span></div>
+            <input class="switch" type="checkbox" checked={s.edge.music} onchange={(e) => set("edge", { ...s.edge, music: e.currentTarget.checked })} aria-label={t("set.edgeMusic")} />
+          </div>
+          <div class="row">
+            {@render badge("palette")}
+            <div class="rt"><b>{t("set.edgeArt")}</b><span>{t("set.edgeArtHint")}</span></div>
+            <input class="switch" type="checkbox" checked={s.edge.artwork} onchange={(e) => setEdge({ artwork: e.currentTarget.checked })} aria-label={t("set.edgeArt")} />
+          </div>
           <div class="row">
             {@render badge("motion")}
             <div class="rt"><b>{t("set.edgeStyle")}</b><span>{t(`set.edge.${s.edge.style}Hint`)}</span></div>
@@ -977,6 +1026,33 @@
     background: #ffffff12;
     color: var(--fg, #f5f5f7);
     font-size: 12px;
+  }
+  .cue {
+    position: relative;
+    cursor: pointer;
+    transition: background-color 150ms ease-out;
+  }
+  .cue input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+  .rt .cue {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 16px;
+  }
+  .cue:hover {
+    background: #ffffff1f;
+  }
+  .rt .cue:has(input:checked) {
+    background: #f5f5f7;
+    color: #1c1c1e;
+    font-weight: 600;
+  }
+  .cue:has(input:focus-visible) {
+    outline: 2px solid #0a84ff;
   }
   .agent i {
     font-style: normal;

@@ -1,3 +1,4 @@
+mod antigravity;
 mod hooks;
 
 use std::collections::HashMap;
@@ -75,13 +76,18 @@ pub struct Request {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Note {
+    pub agent: &'static str,
     pub project: String,
     pub session: String,
     pub text: String,
 }
 
 fn note(body: &Value, text: &str) -> Note {
-    Note { project: project(body), session: body["session_id"].as_str().unwrap_or_default().to_string(), text: text.chars().take(200).collect() }
+    Note { agent: "claude", project: project(body), session: body["session_id"].as_str().unwrap_or_default().to_string(), text: text.chars().take(200).collect() }
+}
+
+fn antigravity_note(body: &Value, text: &str) -> Note {
+    Note { agent: "antigravity", session: antigravity::session(body).to_string(), ..note(body, text) }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -192,22 +198,48 @@ pub fn claude_hook(app: AppHandle, on: bool) -> Result<bool, String> {
     let path = settings_path(&app)?;
     let current = read_settings(&path)?;
     let next = if on { hooks::install(current, PORT, &token(&app)?)? } else { hooks::remove(current, &hooks::url_prefix(PORT)) };
+    write_settings(&path, &next)?;
+    Ok(hooks::installed(&next, PORT))
+}
+
+fn write_settings(path: &Path, next: &Value) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     if path.exists() {
-        fs::copy(&path, path.with_extension("json.zaber-backup")).map_err(|e| e.to_string())?;
+        fs::copy(path, path.with_extension("json.zaber-backup")).map_err(|e| e.to_string())?;
     }
     let tmp = path.with_extension("json.zaber-tmp");
-    fs::write(&tmp, serde_json::to_string_pretty(&next).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string())?;
-    fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
-    Ok(hooks::installed(&next, PORT))
+    fs::write(&tmp, serde_json::to_string_pretty(next).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string())?;
+    fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+fn antigravity_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app.path().home_dir().map_err(|e| e.to_string())?.join(".gemini").join("config").join("hooks.json"))
+}
+
+#[tauri::command]
+pub fn antigravity_hook(app: AppHandle, on: bool) -> Result<bool, String> {
+    let path = antigravity_path(&app)?;
+    let current = read_settings(&path)?;
+    let next = if on { antigravity::install(current, PORT, &token(&app)?)? } else { antigravity::remove(current) };
+    write_settings(&path, &next)?;
+    Ok(antigravity::installed(&next))
+}
+
+#[tauri::command]
+pub fn antigravity_hook_status(app: AppHandle) -> bool {
+    antigravity_path(&app).and_then(|p| read_settings(&p)).is_ok_and(|v| antigravity::installed(&v))
 }
 
 fn upgrade_hooks(app: &AppHandle) {
     let stale = settings_path(app).and_then(|p| read_settings(&p)).is_ok_and(|s| hooks::outdated(&s, PORT));
     if stale {
         let _ = claude_hook(app.clone(), true);
+    }
+    let stale = token(app).is_ok_and(|t| antigravity_path(app).and_then(|p| read_settings(&p)).is_ok_and(|s| antigravity::outdated(&s, PORT, &t)));
+    if stale {
+        let _ = antigravity_hook(app.clone(), true);
     }
 }
 
@@ -593,6 +625,24 @@ fn serve(app: &AppHandle, stream: TcpStream, token: &str) -> std::io::Result<()>
             req.summary = clip(text, 200);
             req.detail = clip(said.trim(), DETAIL);
             ask(app, &stream, req, Value::Null, Vec::new(), seconds)
+        }
+        "/zaber/antigravity/prompt" => {
+            let _ = app.emit("claude:working", antigravity_note(&body, ""));
+            respond(&stream, "200 OK", "{}")
+        }
+        "/zaber/antigravity/tool" => {
+            let _ = app.emit("claude:working", antigravity_note(&body, &antigravity::doing(&body)));
+            respond(&stream, "200 OK", "{}")
+        }
+        "/zaber/antigravity/stop" => {
+            if !antigravity::is_subagent(&body) && body["fullyIdle"] != false {
+                let _ = match body["terminationReason"].as_str() {
+                    Some("USER_CANCELED") => app.emit("claude:ended", antigravity_note(&body, "")),
+                    Some("ERROR") => app.emit("claude:waiting", antigravity_note(&body, "")),
+                    _ => app.emit("claude:done", antigravity_note(&body, &antigravity::last_words(&body))),
+                };
+            }
+            respond(&stream, "200 OK", "{\"decision\":\"\"}")
         }
         "/zaber/idle" => {
             let _ = app.emit("claude:waiting", note(&body, body["message"].as_str().unwrap_or_default()));

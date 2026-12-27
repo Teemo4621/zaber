@@ -157,7 +157,7 @@
   {:else if peek.kind === "claudeNote"}
     <span class="what grow">
       <span style:color={peek.tone === "no" ? "var(--accent-alert)" : peek.tone === "ok" ? "var(--accent-media)" : undefined}>
-        {#if peek.tone === "ok" || peek.tone === "no"}<Icon name={peek.tone === "ok" ? "check" : "x"} size={16} />{:else}<AgentLogo agent="claude" size={16} />{/if}
+        {#if peek.tone === "ok" || peek.tone === "no"}<Icon name={peek.tone === "ok" ? "check" : "x"} size={16} />{:else}<AgentLogo agent={peek.agent ?? "claude"} size={16} />{/if}
       </span>
       <span class="ellipsis">{peek.title}</span>
     </span>

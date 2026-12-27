@@ -1,10 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { AGENTS } from "$lib/agents/AgentLogo.svelte";
 import { t } from "$lib/i18n.svelte";
 import { settings } from "$lib/settings.svelte";
 import { cheerCompanion } from "$lib/notch/companionCue.svelte";
 import { flashEdge } from "$lib/notch/edge.svelte";
-import { dismissPeek, peeks, showPeek, type Peek } from "$lib/notch/peeks.svelte";
+import { dismissPeek, peeks, showPeek, type Agent, type Peek } from "$lib/notch/peeks.svelte";
 
 export type Field = { name: string; title: string; kind: "string" | "number" | "boolean" | "enum"; options: string[]; required: boolean };
 export type Question = { question: string; header: string; multiSelect: boolean; options: { label: string; description: string }[] };
@@ -33,9 +34,9 @@ export type Answer =
   | { kind: "accept"; content: Record<string, string | number | boolean> }
   | { kind: "decline" }
   | { kind: "pass" };
-type Note = { project: string; session: string; text: string };
+type Note = { agent: Agent; project: string; session: string; text: string };
 
-export type Session = { id: string; project: string; state: "working" | "waiting" | "done"; detail: string; since: number; seen: number };
+export type Session = { id: string; agent: Agent; project: string; state: "working" | "waiting" | "done"; detail: string; since: number; seen: number };
 
 export type Limit = { used: number; resetsAt: number };
 export type Usage = { session: Limit | null; week: Limit | null };
@@ -91,11 +92,11 @@ const DONE_KEEP = 10 * 60_000;
 const STALE = 30 * 60_000;
 let staleTimer: ReturnType<typeof setTimeout> | undefined;
 
-function track(n: { session: string; project: string }, state: Session["state"], detail = "") {
+function track(n: { session: string; project: string; agent?: Agent }, state: Session["state"], detail = "") {
   const now = Date.now();
   const old = claude.sessions.find((s) => s.id === n.session);
   const since = old && old.state !== "done" && state !== "done" ? old.since : now;
-  const next: Session = { id: n.session, project: n.project, state, detail: detail || (state === old?.state ? old.detail : ""), since, seen: now };
+  const next: Session = { id: n.session, agent: n.agent ?? "claude", project: n.project, state, detail: detail || (state === old?.state ? old.detail : ""), since, seen: now };
   claude.sessions = [next, ...claude.sessions.filter((s) => s.id !== n.session)];
   prune();
 }
@@ -110,6 +111,9 @@ export function prune() {
 }
 
 export const busy = () => claude.sessions.filter((s) => s.state !== "done");
+export const mixed = () => new Set(claude.sessions.map((s) => s.agent)).size > 1;
+export const lead = (): Agent => (busy().find((s) => s.state === "waiting") ?? busy()[0] ?? claude.sessions[0])?.agent ?? "claude";
+export const agentName = () => (mixed() ? t("claude.agents") : AGENTS[lead()].name);
 
 listen<Note>("claude:working", ({ payload }) => track(payload, "working", payload.text));
 listen<Note>("claude:ended", ({ payload }) => (claude.sessions = claude.sessions.filter((s) => s.id !== payload.session)));
@@ -167,14 +171,14 @@ listen<Note>("claude:done", ({ payload }) => {
   track(payload, "done", payload.text);
   cheerCompanion("cheer");
   flashEdge("done");
-  note({ tone: "done", title: t("claude.done", { project: payload.project }), sub: payload.text }, asks().length ? null : 5);
+  note({ tone: "done", agent: payload.agent, title: t("claude.done", { project: payload.project }), sub: payload.text }, asks().length ? null : 5);
 });
 
 listen<Note>("claude:waiting", ({ payload }) => {
   const old = claude.sessions.find((s) => s.id === payload.session);
   if (old?.state !== "done") track(payload, "done", old?.detail);
   const quiet = claude.queue.length || peeks.current?.kind === "claude";
-  note({ tone: "waiting", title: t("claude.waiting"), sub: payload.project }, quiet ? null : 5);
+  note({ tone: "waiting", agent: payload.agent, title: t("claude.waiting", { name: payload.agent === "claude" ? "Claude" : AGENTS[payload.agent].name }), sub: payload.project }, quiet ? null : 5);
 });
 
 export async function answer(r: Request, a: Answer) {

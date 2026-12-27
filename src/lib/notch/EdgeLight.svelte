@@ -1,7 +1,8 @@
 <script lang="ts">
   import { reduceMotion } from "$lib/theme.svelte";
   import { settings } from "$lib/settings.svelte";
-  import { edge } from "./edge.svelte";
+  import { media, mediaUi } from "$lib/modules/media/media.svelte";
+  import { edge, needsYou } from "./edge.svelte";
 
   let { w, h, radius, ear, island, waiting }: { w: number; h: number; radius: number; ear: number; island: boolean; waiting: boolean } = $props();
 
@@ -26,6 +27,11 @@
     pulse: [],
   };
   const look = $derived(settings.value.edge);
+  const art = $derived(media.now ? mediaUi.artColor : null);
+  const urgent = $derived(needsYou(edge.cue));
+  const tint = $derived((look.artwork && art) || (edge.cue === "song" && art) || (urgent ? look.ask : look.done));
+  const resting = $derived((look.artwork && art) || (waiting ? look.ask : (art ?? look.done)));
+  const lit = $derived(waiting || (look.music && !!media.now?.playing));
   const lights = $derived(LIGHTS[look.style]);
   const short = $derived(look.style === "chase" ? 0.5 : 1);
   const RUN = { ask: { laps: 2, ms: 2_600 }, done: { laps: 1, ms: 1_500 } };
@@ -37,8 +43,9 @@
   $effect(() => {
     if (edge.run === seen) return;
     seen = edge.run;
-    const { laps } = RUN[edge.tone];
-    const ms = RUN[edge.tone].ms * look.speed;
+    const run = RUN[urgent ? "ask" : "done"];
+    const { laps } = run;
+    const ms = run.ms * look.speed;
     const lap = { duration: ms / laps, iterations: laps };
     if (reduceMotion()) return void halo?.animate([{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], { duration: ms + 700, easing: "ease-out" });
     if (look.style === "pulse") return void halo?.animate([{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], { ...lap, easing: "ease-in-out" });
@@ -61,12 +68,12 @@
   });
 </script>
 
-<svg class="edge" class:waiting style:--c={waiting || edge.tone === "ask" ? look.ask : look.done} width={w} height={h} aria-hidden="true">
+<svg class="edge" class:waiting class:lit style:--c={tint} width={w} height={h} aria-hidden="true">
   <g class="halo">
     <g bind:this={halo} class="flash">
       {@render ring()}
     </g>
-    <g class="rest">
+    <g class="rest" style:--c={resting}>
       {@render ring()}
     </g>
   </g>
@@ -103,6 +110,7 @@
     fill: none;
     stroke: var(--c);
     stroke-linecap: round;
+    transition: stroke 600ms ease-out;
   }
   .core {
     stroke: color-mix(in srgb, var(--c) 35%, white);
@@ -116,8 +124,10 @@
     opacity: 0;
     transition: opacity 600ms ease-out;
   }
-  .waiting .rest {
+  .lit .rest {
     opacity: 0.75;
+  }
+  .waiting .rest {
     transition-delay: 2s;
   }
 </style>

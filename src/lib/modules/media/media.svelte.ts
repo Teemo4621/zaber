@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { flashEdge } from "$lib/notch/edge.svelte";
 import { lean, press } from "$lib/notch/nudge.svelte";
 import { vividColor } from "./color";
 import { cleanTrack, parseLrc, parsePlain, type LyricLine } from "./lrc";
@@ -19,7 +20,21 @@ export type MediaAction = "play_pause" | "next" | "previous";
 
 export const media = $state<{ now: NowPlaying | null; receivedAt: number }>({ now: null, receivedAt: 0 });
 
+const songOf = (n: NowPlaying | null) => (n?.playing && n.title ? `${n.title}\0${n.artist}` : null);
+let song: string | null | undefined;
+let songTimer: ReturnType<typeof setTimeout> | undefined;
+function noticeSong(n: NowPlaying | null) {
+  const next = songOf(n);
+  const first = song === undefined;
+  if (first) song = next;
+  if (!next || next === song) return;
+  song = next;
+  clearTimeout(songTimer);
+  songTimer = setTimeout(() => media.now?.playing && flashEdge("song"), 700);
+}
+
 function set(n: NowPlaying | null) {
+  noticeSong(n);
   if (n?.artwork !== media.now?.artwork) {
     mediaUi.artColor = null;
     const src = n?.artwork;

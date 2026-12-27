@@ -1,7 +1,7 @@
 <script lang="ts">
   import AgentLogo from "$lib/agents/AgentLogo.svelte";
   import { t } from "$lib/i18n.svelte";
-  import { claude, type Limit, type Session } from "./claude.svelte";
+  import { agentName, claude, lead, mixed, type Limit, type Session } from "./claude.svelte";
 
   let { onpick }: { onpick: (id: number) => void } = $props();
 
@@ -29,7 +29,7 @@
 </script>
 
 <div class="list">
-  <span class="title"><AgentLogo agent="claude" size={14} />{t("claude.sessions")}</span>
+  <span class="title">{#if !mixed()}<AgentLogo agent={lead()} size={14} />{/if}{agentName()}</span>
   {#if limits.length}
     <div class="limits">
       {#each limits as [label, l] (label)}
@@ -47,6 +47,7 @@
   {#if !claude.sessions.length}<span class="empty">{t("claude.noSessions")}</span>{/if}
   {#each claude.sessions.toSorted((a, b) => rank(a) - rank(b)).slice(0, limits.length ? 2 : 4) as s (s.id)}
     <div class="row" class:done={s.state === "done"}>
+      {#if mixed()}<AgentLogo agent={s.agent} size={16} />{/if}
       <span class="txt">
         <b class="ellipsis">{s.project}</b>
         {#if s.detail}<span class="ellipsis">{s.detail}</span>{/if}

@@ -9,7 +9,7 @@
   import Battery from "$lib/Battery.svelte";
   import Icon, { type IconName } from "$lib/Icon.svelte";
   import { locale, t, type TKey } from "$lib/i18n.svelte";
-  import { settings, updateSettings, type TabId } from "$lib/settings.svelte";
+  import { settings, updateSettings, type EdgeCue, type TabId } from "$lib/settings.svelte";
   import { status } from "$lib/status.svelte";
   import { reduceMotion } from "$lib/theme.svelte";
   import CalendarView from "$lib/modules/calendar/CalendarView.svelte";
@@ -37,7 +37,7 @@
   import { bytes, files } from "$lib/modules/files/files.svelte";
   import ClaudeSessions from "$lib/modules/claude/ClaudeSessions.svelte";
   import AgentLogo from "$lib/agents/AgentLogo.svelte";
-  import { answer, asks, busy, claude, head, panelSize, prune } from "$lib/modules/claude/claude.svelte";
+  import { agentName, answer, asks, busy, claude, head, lead, panelSize, prune } from "$lib/modules/claude/claude.svelte";
   import Companion, { wakeCompanion } from "./Companion.svelte";
   import { cubicOut } from "svelte/easing";
   import { untrack } from "svelte";
@@ -434,7 +434,7 @@
     });
   });
   const unlistenWelcome = listen("notch:welcome", () => playIntro(true));
-  const unlistenEdge = listen<"ask" | "done">("notch:edge", ({ payload }) => flashEdge(payload));
+  const unlistenEdge = listen<EdgeCue>("notch:edge", ({ payload }) => flashEdge(payload, true));
 
   onDestroy(() => {
     clearTimeout(openTimer);
@@ -521,8 +521,8 @@
 <span class="ear right" aria-hidden="true"></span>
 <span class="sides">
   {#if agents && pillBusy && collapsed !== "agents"}
-    <span class="side" class:wait={agentsWaiting} transition:bubble aria-label="Claude Code · {agents}">
-      <AgentLogo agent="claude" size={14} /><b>{agents}</b>
+    <span class="side" class:wait={agentsWaiting} transition:bubble aria-label="{agentName()} · {agents}">
+      <AgentLogo agent={lead()} size={14} /><b>{agents}</b>
     </span>
   {/if}
   {#if files.downloading.length && pillBusy}
@@ -532,7 +532,7 @@
   {/if}
 </span>
 {#if settings.value.edgeLight && !away}
-  <EdgeLight w={box.w} h={box.h} {radius} {ear} {island} waiting={asks().length > 0} />
+  <EdgeLight w={box.w} h={box.h} {radius} {ear} {island} waiting={settings.value.edge.on.ask && asks().length > 0} />
 {/if}
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div
@@ -603,7 +603,7 @@
           {/if}
           {#each tabs as id (id)}
             <button class="tab" class:on={tab === id} role="tab" aria-selected={tab === id} aria-label={t(TABS[id].label)} onclick={() => go(id)}>
-              {#if id === "agents"}<span class="agent-tab" class:busy={agents}><AgentLogo agent="claude" size={16} /></span>{:else}<Icon name={TABS[id].icon} />{/if}
+              {#if id === "agents"}<span class="agent-tab" class:busy={agents}><AgentLogo agent={lead()} size={16} /></span>{:else}<Icon name={TABS[id].icon} />{/if}
             </button>
           {/each}
         </div>
