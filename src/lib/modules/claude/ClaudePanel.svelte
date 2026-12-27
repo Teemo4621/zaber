@@ -1,20 +1,32 @@
 <script lang="ts">
   import AgentLogo from "$lib/agents/AgentLogo.svelte";
   import { t } from "$lib/i18n.svelte";
-  import { answer, claude, heading, type Request } from "./claude.svelte";
+  import Icon from "$lib/Icon.svelte";
+  import ChoiceView from "./ChoiceView.svelte";
+  import { answer, asks, claude, heading, type Request } from "./claude.svelte";
+  import PlanView from "./PlanView.svelte";
+  import ReplyView from "./ReplyView.svelte";
 
   let { request, keys = false }: { request: Request; keys?: boolean } = $props();
 
   let values = $state<Record<string, string | number | boolean>>({});
   $effect(() => {
     request.id;
+    telling = false;
     values = Object.fromEntries(request.fields.filter((f) => f.kind === "boolean").map((f) => [f.name, false]));
   });
   const ready = $derived(request.fields.every((f) => !f.required || (values[f.name] !== undefined && values[f.name] !== "")));
-  const more = $derived(claude.queue.length - 1);
+  const more = $derived(asks().filter((r) => r.id !== request.id).length);
+
+  let telling = $state(false);
+  const draft = $derived(claude.drafts[request.id]);
+  const file = $derived(request.diff ? request.detail.split("\n", 1)[0] : "");
+  const lines = $derived(request.diff ? request.detail.split("\n").slice(1) : []);
+  const deny = () => answer(request, { kind: "deny", message: draft.text });
+  const isField = (e: FocusEvent) => (e.target as HTMLElement).matches("input");
 </script>
 
-<div class="ask">
+<div class="ask" onfocusin={(e) => isField(e) && (claude.typing = true)} onfocusout={(e) => isField(e) && (claude.typing = false)}>
   <div class="head">
     <span class="badge"><AgentLogo agent="claude" /></span>
     <span class="who">
@@ -23,16 +35,39 @@
     </span>
   </div>
 
-  {#if request.kind === "permission"}
-    <pre class="code">{request.summary}</pre>
+  {#if request.kind === "choice"}
+    <ChoiceView {request} {keys} />
+  {:else if request.kind === "plan"}
+    <PlanView {request} {keys} />
+  {:else if request.kind === "reply"}
+    <ReplyView {request} {keys} />
+  {:else if request.kind === "permission"}
+    {#if request.diff}
+      <div class="code diff">
+        <span class="file">{file}</span>
+        {#each lines as l, i (i)}<span class:add={l[0] === "+"} class:cut={l[0] === "-"}>{l}</span>{/each}
+      </div>
+    {:else}
+      <pre class="code">{request.detail}</pre>
+    {/if}
+    {#if telling}
+      <div class="actions">
+        <button class="btn icon" aria-label={t("claude.back")} onclick={() => (telling = false)}><Icon name="x" size={14} /></button>
+        <!-- svelte-ignore a11y_autofocus -->
+        <input class="field grow" autofocus placeholder={t("claude.tell")} aria-label={t("claude.tell")} maxlength="4000" bind:value={draft.text} onkeydown={(e) => e.key === "Enter" && !e.isComposing && deny()} />
+        <button class="btn solid" style:background="var(--accent-focus)" disabled={!draft.text.trim()} onclick={deny}>{t("claude.send")}</button>
+      </div>
+    {:else}
     <div class="actions">
       <button class="btn ghost" onclick={() => answer(request, { kind: "pass" })}>{t("claude.close")}</button>
+      <button class="btn icon" aria-label={t("claude.tell")} title={t("claude.tell")} onclick={() => (telling = true)}><Icon name="pencil" size={14} /></button>
       <button class="btn" onclick={() => answer(request, { kind: "deny" })}>{t("claude.deny")}{#if keys}<kbd>Esc</kbd>{/if}</button>
       {#if request.canAlways}
         <button class="btn" onclick={() => answer(request, { kind: "allow", always: true })}>{t("claude.always")}{#if keys}<kbd>A</kbd>{/if}</button>
       {/if}
       <button class="btn solid" style:background="var(--accent-focus)" onclick={() => answer(request, { kind: "allow", always: false })}>{t("claude.allowOnce")}{#if keys}<kbd>Enter</kbd>{/if}</button>
     </div>
+    {/if}
   {:else}
     <div class="fields">
       {#each request.fields as f (f.name)}
@@ -66,7 +101,7 @@
 </div>
 
 <style>
-  kbd {
+  .ask :global(kbd) {
     font: inherit;
     font-size: 10px;
     margin-left: 6px;
@@ -122,6 +157,41 @@
     white-space: pre-wrap;
     word-break: break-all;
   }
+  .diff {
+    display: grid;
+    align-content: start;
+  }
+  .diff span {
+    padding: 0 4px;
+    min-height: 1.35em;
+  }
+  .diff .file {
+    color: var(--notch-fg-dim);
+    margin-bottom: 4px;
+  }
+  .add {
+    background: color-mix(in srgb, var(--accent-media) 18%, transparent);
+  }
+  .cut {
+    background: color-mix(in srgb, var(--accent-alert) 18%, transparent);
+  }
+  .ask :global(.scroll) {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: grid;
+    align-content: start;
+    gap: 8px;
+  }
+  .ask :global(.paper) {
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--notch-surface);
+  }
+  .ask :global(.grow) {
+    flex: 1;
+    min-width: 0;
+  }
   .fields {
     flex: 1;
     min-height: 0;
@@ -158,9 +228,10 @@
     color: var(--notch-fg-dim);
     font-variant-numeric: tabular-nums;
   }
-  .field {
-    height: 36px;
-    border-radius: 18px;
+  .ask :global(.field) {
+    height: 34px;
+    box-sizing: border-box;
+    border-radius: 17px;
     border: 1px solid #ffffff26;
     background: var(--notch-surface);
     color: var(--notch-fg);
@@ -174,20 +245,32 @@
     gap: 8px;
     font-size: 13px;
   }
-  .actions {
+  .ask :global(.field:focus) {
+    outline: none;
+    border-color: #ffffff66;
+  }
+  .ask :global(.actions) {
+    align-items: center;
     display: flex;
     justify-content: flex-end;
     gap: 8px;
   }
-  .actions .btn {
+  .ask :global(.actions .btn) {
+    flex: none;
     height: 32px;
   }
-  .actions .ghost {
+  .ask :global(.actions .field) {
+    height: 32px;
+  }
+  .ask :global(.actions .btn.icon) {
+    width: 32px;
+  }
+  .ask :global(.actions .ghost) {
     margin-right: auto;
     background: none;
     color: var(--notch-fg-dim);
   }
-  .actions .ghost:hover {
+  .ask :global(.actions .ghost:hover) {
     color: var(--notch-fg);
   }
 </style>

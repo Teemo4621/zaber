@@ -27,7 +27,7 @@ export type Peek =
   | { kind: "file"; file: NewFile }
   | { kind: "update"; version: string }
   | { kind: "claude"; count: number }
-  | { kind: "claudeNote"; tone: "done" | "waiting" | "handed" | "ok" | "no"; title: string; sub: string };
+  | { kind: "claudeNote"; tone: "done" | "waiting" | "handed" | "ok" | "no"; title: string; sub: string; reply?: boolean };
 
 export type Copied =
   | { kind: "text"; text: string }

@@ -7,22 +7,24 @@
   import AgentLogo, { AGENTS, type AgentId } from "$lib/agents/AgentLogo.svelte";
   import Icon, { type IconName } from "$lib/Icon.svelte";
   import { t, type TKey } from "$lib/i18n.svelte";
-  import { DEFAULT_SETTINGS, NOTCH_SIZE, settings, updateSettings, type PeekKind, type Settings, type TabId } from "$lib/settings.svelte";
+  import { DEFAULT_SETTINGS, LOOK, LOOK_SIZE, NOTCH_SIZE, settings, updateSettings, type Look, type PeekKind, type Settings, type TabId } from "$lib/settings.svelte";
+  import Face, { type Mood } from "$lib/notch/Face.svelte";
   import { status } from "$lib/status.svelte";
   import { checkForUpdate, installUpdate, updater } from "$lib/update.svelte";
 
-  type Section = "general" | "tabs" | "peeks" | "replies" | "appearance" | "about";
+  type Section = "general" | "tabs" | "peeks" | "replies" | "appearance" | "companion" | "about";
   let section = $state<Section>("general");
   let query = $state("");
   const s = $derived(settings.value);
 
   const NAV: { id: Section; group: TKey; icon: IconName; label: TKey; hint: TKey; keys: string }[] = [
-    { id: "general", group: "set.group.notch", icon: "gear", label: "set.general", hint: "set.generalHint", keys: "login language display delay fullscreen companion data" },
+    { id: "general", group: "set.group.notch", icon: "gear", label: "set.general", hint: "set.generalHint", keys: "login language display delay fullscreen data" },
     { id: "tabs", group: "set.group.notch", icon: "grid", label: "set.tabs", hint: "set.tabsHint", keys: "media calendar focus todo water shelf lyrics order pill" },
     { id: "peeks", group: "set.group.notch", icon: "bell", label: "set.peeks", hint: "set.peeksPageHint", keys: "volume brightness caps keyboard battery wifi headphones usb clipboard copy notification hud" },
     { id: "replies", group: "set.group.notch", icon: "message", label: "set.replies", hint: "set.repliesHint", keys: "message discord line chat notification claude ai approval hook" },
     { id: "appearance", group: "set.group.look", icon: "palette", label: "set.appearance", hint: "set.appearanceHint", keys: "style size text motion color accent glow artwork wave" },
     { id: "about", group: "set.group.zaber", icon: "info", label: "set.about", hint: "set.aboutHint", keys: "version update privacy welcome reset" },
+    { id: "companion", group: "set.group.look", icon: "eye", label: "set.pal", hint: "set.palHint", keys: "companion eyes mouth hat ears glasses color size sleep dance character" },
   ];
   const GROUPS: TKey[] = ["set.group.notch", "set.group.look", "set.group.zaber"];
   const visible = $derived(
@@ -121,6 +123,20 @@
       uninstall = String(e);
     }
   }
+
+  let mood = $state<Mood>("awake");
+  let moodTimer: ReturnType<typeof setTimeout> | undefined;
+  function act(next: Mood) {
+    clearTimeout(moodTimer);
+    mood = "awake";
+    moodTimer = setTimeout(() => {
+      mood = next;
+      moodTimer = setTimeout(() => (mood = "awake"), 2_800);
+    }, 30);
+  }
+  const setLook = (patch: Partial<Look>) => set("look", { ...s.look, ...patch });
+  const any = <T,>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
+  const surprise = () => (setLook({ eyes: any(LOOK.eyes), mouth: any(LOOK.mouth), wear: any(LOOK.wear), color: "custom", tint: any(PRESETS)[0] }), act("cheer"));
 
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => updateSettings({ [key]: value } as Partial<Settings>);
 
@@ -233,11 +249,6 @@
           {@render badge("fullscreen")}
           <div class="rt"><b>{t("set.fullscreen")}</b><span>{t("set.fullscreenHint")}</span></div>
           <input class="switch" type="checkbox" checked={s.hideFullscreen} onchange={(e) => set("hideFullscreen", e.currentTarget.checked)} aria-label={t("set.fullscreen")} />
-        </div>
-        <div class="row">
-          {@render badge("eye")}
-          <div class="rt"><b>{t("set.companion")}</b><span>{t("set.companionHint")}</span></div>
-          <input class="switch" type="checkbox" checked={s.companion} onchange={(e) => set("companion", e.currentTarget.checked)} aria-label={t("set.companion")} />
         </div>
       </div>
       <p class="cap">{t("set.cap.privacy")}</p>
@@ -381,6 +392,14 @@
               {#each [60, 300, 0] as n (n)}<option value={n}>{t(`set.claudeWait.${n}` as TKey)}</option>{/each}
             </select>
           </div>
+          <div class="row">
+            {@render badge("message")}
+            <div class="rt"><b>{t("set.claudeReply")}</b><span>{t("set.claudeReplyHint")}</span></div>
+            <select value={s.claudeReply} onchange={(e) => set("claudeReply", +e.currentTarget.value)} aria-label={t("set.claudeReply")}>
+              <option value={0}>{t("set.off")}</option>
+              {#each [15, 30, 60, 300] as n (n)}<option value={n}>{n < 120 ? `${n} s` : `${n / 60} min`}</option>{/each}
+            </select>
+          </div>
         {/if}
         <div class="row">
           {@render badge("sparkle")}
@@ -503,8 +522,101 @@
         </div>
         <div class="row">
           {@render badge("layers")}
+          <div class="rt"><b>{t("set.edge")}</b><span>{t("set.edgeHint")}</span></div>
+          {#if s.edgeLight}
+            <button class="sbtn" onclick={() => emit("notch:edge", "ask")}>{t("set.edgeAsk")}</button>
+            <button class="sbtn" onclick={() => emit("notch:edge", "done")}>{t("set.edgeDone")}</button>
+          {/if}
+          <input class="switch" type="checkbox" checked={s.edgeLight} onchange={(e) => set("edgeLight", e.currentTarget.checked)} aria-label={t("set.edge")} />
+        </div>
+        <div class="row">
+          {@render badge("layers")}
           <div class="rt"><b>{t("set.fade")}</b><span>{t("set.fadeHint")}</span></div>
           <input class="switch" type="checkbox" checked={s.fade} onchange={(e) => set("fade", e.currentTarget.checked)} aria-label={t("set.fade")} />
+        </div>
+      </div>
+    {:else if section === "companion"}
+      <div class="preview stage" aria-hidden="true">
+        <span class="pv-label">{t("set.preview")}</span>
+        <div class="pal-pill"><Face look={s.look} {mood} scale={1.9} /></div>
+      </div>
+      <div class="acts">
+        {#each ["curious", "cheer", "happy", "startle", "yawn", "dance"] as const as m (m)}
+          <button class="sbtn" onclick={() => act(m)}>{t(`set.mood.${m}`)}</button>
+        {/each}
+        <button class="sbtn" onclick={surprise}><Icon name="sparkle" size={15} />{t("set.palRandom")}</button>
+      </div>
+
+      <p class="cap">{t("set.cap.face")}</p>
+      <div class="card">
+        <div class="row">
+          {@render badge("eye")}
+          <div class="rt"><b>{t("set.companion")}</b><span>{t("set.companionHint")}</span></div>
+          <input class="switch" type="checkbox" checked={s.companion} onchange={(e) => set("companion", e.currentTarget.checked)} aria-label={t("set.companion")} />
+        </div>
+        {#each ["eyes", "mouth", "wear"] as const as part (part)}
+          <div class="row part">
+            <div class="rt"><b>{t(`set.pal.${part}`)}</b></div>
+            <div class="faces" role="radiogroup" aria-label={t(`set.pal.${part}`)}>
+              {#each LOOK[part] as id (id)}
+                <label title={t(`set.pal.${part}.${id}` as TKey)}>
+                  <input type="radio" name="pal-{part}" checked={s.look[part] === id} onchange={() => setLook({ [part]: id })} aria-label={t(`set.pal.${part}.${id}` as TKey)} />
+                  <Face look={{ ...s.look, [part]: id, size: 1 }} mood="awake" scale={0.95} />
+                </label>
+              {/each}
+            </div>
+          </div>
+        {/each}
+        <div class="row">
+          {@render badge("palette")}
+          <div class="rt"><b>{t("set.pal.color")}</b><span>{t(`set.pal.color.${s.look.color}`)}</span></div>
+          <div class="swatches" role="radiogroup" aria-label={t("set.pal.color")}>
+            <label class="sw" style:background="#f5f5f7"><input type="radio" name="pal-color" checked={s.look.color === "white"} onchange={() => setLook({ color: "white" })} aria-label={t("set.pal.color.white")} /></label>
+            {#each PRESETS.filter(([c]) => c !== "#f5f5f7") as [color, label] (color)}
+              <label class="sw" style:background={color}>
+                <input type="radio" name="pal-color" checked={s.look.color === "custom" && s.look.tint.toLowerCase() === color} onchange={() => setLook({ color: "custom", tint: color })} aria-label={t(label)} />
+              </label>
+            {/each}
+            <input type="color" value={s.look.tint} onchange={(e) => setLook({ color: "custom", tint: e.currentTarget.value })} aria-label={t("set.custom", { name: t("set.pal.color") })} />
+          </div>
+        </div>
+        <div class="row">
+          {@render badge("wave")}
+          <div class="rt"><b>{t("set.pal.artwork")}</b><span>{t("set.pal.artworkHint")}</span></div>
+          <input class="switch" type="checkbox" checked={s.look.color === "artwork"} onchange={(e) => setLook({ color: e.currentTarget.checked ? "artwork" : "white" })} aria-label={t("set.pal.artwork")} />
+        </div>
+        <div class="row">
+          {@render badge("resize")}
+          <div class="rt"><b>{t("set.size")}</b></div>
+          <div class="range">
+            <input type="range" min={LOOK_SIZE.min} max={LOOK_SIZE.max} step="0.05" value={s.look.size} oninput={(e) => setLook({ size: +e.currentTarget.value })} aria-label={t("set.size")} />
+            <span class="pill">{Math.round(s.look.size * 100)}%</span>
+          </div>
+        </div>
+      </div>
+
+      <p class="cap">{t("set.cap.habits")}</p>
+      <div class="card">
+        <div class="row">
+          {@render badge("motion")}
+          <div class="rt"><b>{t("set.pal.energy")}</b><span>{t("set.pal.energyHint")}</span></div>
+          <div class="seg" role="radiogroup" aria-label={t("set.pal.energy")}>
+            {#each LOOK.energy as id (id)}
+              <label><input type="radio" name="pal-energy" checked={s.look.energy === id} onchange={() => setLook({ energy: id })} />{t(`set.pal.energy.${id}`)}</label>
+            {/each}
+          </div>
+        </div>
+        <div class="row">
+          {@render badge("clock")}
+          <div class="rt"><b>{t("set.pal.sleep")}</b><span>{t("set.pal.sleepHint")}</span></div>
+          <select value={s.look.sleep} onchange={(e) => setLook({ sleep: +e.currentTarget.value as Look["sleep"] })} aria-label={t("set.pal.sleep")}>
+            {#each LOOK.sleep as n (n)}<option value={n}>{t(`set.pal.sleep.${n}`)}</option>{/each}
+          </select>
+        </div>
+        <div class="row">
+          {@render badge("wave")}
+          <div class="rt"><b>{t("set.pal.dance")}</b><span>{t("set.pal.danceHint")}</span></div>
+          <input class="switch" type="checkbox" checked={s.look.dance} onchange={(e) => setLook({ dance: e.currentTarget.checked })} aria-label={t("set.pal.dance")} />
         </div>
       </div>
     {:else}
@@ -997,6 +1109,63 @@
     width: 20px;
     height: 20px;
     border-radius: 50%;
+  }
+  .stage {
+    display: grid;
+    place-items: center;
+  }
+  .pal-pill {
+    width: 260px;
+    height: 72px;
+    border-radius: 36px;
+    background: #000;
+    display: grid;
+    place-items: center;
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .part {
+    flex-wrap: wrap;
+  }
+  .part .rt {
+    flex-basis: 100%;
+  }
+  .faces {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .faces label {
+    position: relative;
+    width: 68px;
+    height: 44px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    background: #000;
+    border: 1.5px solid transparent;
+    cursor: pointer;
+    transition: border-color 150ms ease-out;
+  }
+  .faces label:hover {
+    border-color: #ffffff33;
+  }
+  .faces label:has(input:checked) {
+    border-color: var(--accent-media);
+  }
+  .faces label:has(input:focus-visible) {
+    outline: 2px solid #0a84ff;
+    outline-offset: 2px;
+  }
+  .faces input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
   }
   .preview {
     position: relative;

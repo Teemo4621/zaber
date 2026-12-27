@@ -2,6 +2,7 @@
   import { settings } from "$lib/settings.svelte";
   import { fade } from "svelte/transition";
   import { reduceMotion } from "$lib/theme.svelte";
+  import Face from "$lib/notch/Face.svelte";
   import Artwork from "./Artwork.svelte";
   import { currentLine, type LyricLine } from "./lrc";
   import { fetchLyrics, media, mediaUi, positionNow, type NowPlaying } from "./media.svelte";
@@ -63,6 +64,8 @@
         <p class="line" style:--wave={artColor ?? "var(--accent-media)"} in:fade={{ duration: reduceMotion() ? 0 : 220 }}>{line}</p>
       {/key}
     </span>
+  {:else if settings.value.companion && settings.value.look.dance}
+    <Face look={settings.value.look} mood={now.playing ? "dance" : "awake"} scale={0.9} />
   {/if}
   <div class="wave" class:paused={!now.playing} aria-hidden="true" style:--wave={artColor ?? "var(--accent-media)"}>
     {#each BARS as i (i)}

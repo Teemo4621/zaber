@@ -7,10 +7,11 @@ pub fn url_prefix(port: u16) -> String {
 const HOOKS: &[(&str, Option<&str>, &str, u32)] = &[
     ("PermissionRequest", None, "permission", 600),
     ("Elicitation", None, "elicitation", 600),
-    ("Stop", None, "stop", 10),
+    ("Stop", None, "stop", 600),
     ("Notification", Some("idle_prompt"), "idle", 10),
     ("UserPromptSubmit", None, "prompt", 5),
     ("PreToolUse", None, "tool", 5),
+    ("PostToolUse", None, "after", 5),
     ("SessionEnd", None, "end", 5),
 ];
 
@@ -76,12 +77,22 @@ pub fn install(settings: Value, port: u16, token: &str) -> Result<Value, String>
 pub fn installed(settings: &Value, port: u16) -> bool {
     let prefix = url_prefix(port);
     settings.get("statusLine").is_some()
-        && HOOKS.iter().all(|(event, _, path, _)| {
-        let url = format!("{prefix}{path}");
-        settings["hooks"][event].as_array().is_some_and(|groups| {
-            groups.iter().any(|g| g["hooks"].as_array().is_some_and(|l| l.iter().any(|h| h["url"] == url.as_str())))
+        && HOOKS.iter().all(|(event, _, path, timeout)| {
+            let url = format!("{prefix}{path}");
+            ours(settings, &prefix).any(|(e, h)| e == event && h["url"] == url.as_str() && h["timeout"] == *timeout)
         })
-    })
+}
+
+pub fn outdated(settings: &Value, port: u16) -> bool {
+    ours(settings, &url_prefix(port)).next().is_some() && !installed(settings, port)
+}
+
+fn ours<'a>(settings: &'a Value, prefix: &'a str) -> impl Iterator<Item = (&'a String, &'a Value)> {
+    let events = settings["hooks"].as_object().into_iter().flatten();
+    let handlers = |g: &'a Value| g["hooks"].as_array().into_iter().flatten();
+    events
+        .flat_map(move |(e, groups)| groups.as_array().into_iter().flatten().flat_map(handlers).map(move |h| (e, h)))
+        .filter(move |(_, h)| is_ours(h, prefix))
 }
 
 #[cfg(test)]
@@ -108,6 +119,19 @@ mod tests {
         assert!(installed(&after, 47811));
         assert!(after["statusLine"]["command"].as_str().unwrap().ends_with("http://127.0.0.1:47811/zaber/usage"));
         assert_eq!(remove(after, &url_prefix(47811)), before);
+    }
+
+    #[test]
+    fn hooks_from_an_older_version_are_spotted_and_replaced() {
+        let before = existing();
+        let mut old = install(before.clone(), 1, "a").unwrap();
+        old["hooks"].as_object_mut().unwrap().remove("PostToolUse");
+        old["hooks"]["Stop"][1]["hooks"][0]["timeout"] = json!(10);
+        assert!(outdated(&old, 1));
+        assert!(!outdated(&before, 1), "never touch settings without our hooks");
+        let new = install(old, 1, "a").unwrap();
+        assert!(!outdated(&new, 1));
+        assert_eq!(remove(new, &url_prefix(1)), before);
     }
 
     #[test]

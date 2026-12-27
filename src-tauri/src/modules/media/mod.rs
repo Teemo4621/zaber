@@ -7,6 +7,7 @@ use self::macos as platform;
 #[cfg(windows)]
 use self::windows as platform;
 
+use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -52,9 +53,43 @@ pub fn choose(sessions: &[(String, bool)], shown: Option<&str>, current: Option<
     shown_i.or(current_i).or(if sessions.is_empty() { None } else { Some(0) })
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn reread(age_ms: u64, found: bool, reads: u32) -> bool {
+    if found { (age_ms >= 2_000 && reads < 2) || (age_ms >= 5_000 && reads < 3) } else { reads == 0 || age_ms <= 10_000 }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn image_type(bytes: &[u8]) -> Option<&'static str> {
+    match bytes {
+        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+        [0xFF, 0xD8, ..] => Some("image/jpeg"),
+        [b'G', b'I', b'F', ..] => Some("image/gif"),
+        [b'B', b'M', ..] => Some("image/bmp"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
+        _ => None,
+    }
+}
+
+static PLAYER: Mutex<String> = Mutex::new(String::new());
+
+#[tauri::command]
+pub async fn media_icon() -> Option<String> {
+    let app = PLAYER.lock().unwrap().clone();
+    if app.is_empty() {
+        return None;
+    }
+    crate::modules::shelf::shell_icon(crate::modules::notify::app_icon_path(&app)?).await
+}
+
 #[tauri::command]
 pub fn media_now() -> Option<NowPlaying> {
-    platform::now_playing()
+    let now = platform::now_playing();
+    remember(now.as_ref());
+    now
+}
+
+fn remember(now: Option<&NowPlaying>) {
+    *PLAYER.lock().unwrap() = now.map(|n| n.source_app.clone()).unwrap_or_default();
 }
 
 #[tauri::command]
@@ -87,6 +122,7 @@ pub fn start(app: AppHandle) {
         loop {
             let now = platform::now_playing();
             if changed(last.as_ref(), now.as_ref(), sent.elapsed().as_millis() as i64) {
+                remember(now.as_ref());
                 let _ = app.emit("media:update", &now);
                 last = now;
                 sent = Instant::now();
@@ -98,7 +134,25 @@ pub fn start(app: AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::{NowPlaying, changed, choose};
+    use super::{NowPlaying, changed, choose, image_type, reread};
+
+    #[test]
+    fn a_missing_cover_is_retried_then_left_alone() {
+        assert!(reread(0, false, 0));
+        assert!(reread(4_000, false, 4), "the player sent the title before the cover");
+        assert!(!reread(11_000, false, 9));
+        assert!(!reread(1_000, true, 1));
+        assert!(reread(2_100, true, 1), "the first read may still be the previous track's cover");
+        assert!(!reread(60_000, true, 9));
+    }
+
+    #[test]
+    fn covers_are_recognised_by_their_bytes() {
+        assert_eq!(image_type(&[0xFF, 0xD8, 0xFF]), Some("image/jpeg"));
+        assert_eq!(image_type(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+        assert_eq!(image_type(b""), None);
+        assert_eq!(image_type(b"<html>"), None);
+    }
 
     fn track(position_ms: i64, playing: bool) -> NowPlaying {
         NowPlaying {

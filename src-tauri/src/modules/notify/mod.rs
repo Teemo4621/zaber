@@ -35,6 +35,10 @@ pub fn notify_open(app_id: String) -> Result<(), String> {
     platform::open(&app_id)
 }
 
+pub fn app_icon_path(app_id: &str) -> Option<String> {
+    platform::icon_path(app_id)
+}
+
 #[tauri::command]
 pub async fn notify_icon(app_id: String) -> Result<Option<String>, String> {
     if app_id.is_empty() || !SENDERS.lock().unwrap().contains(&app_id) {

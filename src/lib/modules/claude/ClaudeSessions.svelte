@@ -3,6 +3,11 @@
   import { t } from "$lib/i18n.svelte";
   import { claude, type Limit, type Session } from "./claude.svelte";
 
+  let { onpick }: { onpick: (id: number) => void } = $props();
+
+  const waiting = (s: Session) => claude.queue.find((r) => r.session === s.id);
+  const rank = (s: Session) => (waiting(s)?.kind === "reply" ? 1 : waiting(s) ? 0 : 2);
+
   function state(s: Session) {
     if (s.state === "waiting") return t("claude.needsYou");
     if (s.state === "working") return t("claude.working");
@@ -40,13 +45,18 @@
     </div>
   {/if}
   {#if !claude.sessions.length}<span class="empty">{t("claude.noSessions")}</span>{/if}
-  {#each claude.sessions.slice(0, limits.length ? 2 : 4) as s (s.id)}
+  {#each claude.sessions.toSorted((a, b) => rank(a) - rank(b)).slice(0, limits.length ? 2 : 4) as s (s.id)}
     <div class="row" class:done={s.state === "done"}>
       <span class="txt">
         <b class="ellipsis">{s.project}</b>
         {#if s.detail}<span class="ellipsis">{s.detail}</span>{/if}
       </span>
+      {#if waiting(s)}
+        {@const r = waiting(s)!}
+        <button class="btn solid open" style:background={r.kind === "reply" ? "var(--accent-media)" : "var(--accent-focus)"} onclick={() => onpick(r.id)}>{r.kind === "reply" ? t("claude.reply") : t("claude.answer")}</button>
+      {:else}
       <span class="state" class:wait={s.state === "waiting"} class:work={s.state === "working"}>{state(s)}</span>
+      {/if}
     </div>
   {/each}
 </div>
@@ -143,6 +153,11 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .open {
+    height: 28px;
+    padding: 0 12px;
+    font-size: 12px;
   }
   .state {
     flex: none;

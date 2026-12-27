@@ -78,6 +78,8 @@ one-line description on the left, one control on the right. Dark only, same toke
   no `requestAnimationFrame` loop that keeps running when nothing changes. The resting eyes animate
   for a few seconds, then stop until the next state change. Only exception: an `infinite` animation
   that *shows* live activity (the media sound wave) — it must stop the moment the activity stops.
+- **Edge light** (`EdgeLight.svelte`, call `flashEdge("ask" | "done")`) is reserved for an agent asking or finishing. Don't reuse it for other peeks.
+- The companion is drawn only by `Face.svelte` (mood + `settings.look`); add moods there, never a second face.
 - Always honor `prefersReducedMotion.current` (from `svelte/motion`): jump to the end state.
 
 ### Elastic feedback (`nudge.svelte.ts`)

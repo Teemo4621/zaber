@@ -26,8 +26,18 @@ function set(n: NowPlaying | null) {
     if (src) artworkColor(src).then((c) => media.now?.artwork === src && (mediaUi.artColor = c));
   }
   media.now = n;
+  if (n && !n.artwork) loadPlayerIcon(n.sourceApp);
   if (!n) mediaUi.lyrics = false;
   media.receivedAt = Date.now();
+}
+const icons = new Map<string, string>();
+async function loadPlayerIcon(app: string) {
+  mediaUi.playerIcon = icons.get(app) ?? null;
+  if (icons.has(app)) return;
+  const src = await invoke<string | null>("media_icon").catch(() => null);
+  if (!src || media.now?.sourceApp !== app) return;
+  icons.set(app, src);
+  mediaUi.playerIcon = src;
 }
 invoke<NowPlaying | null>("media_now").then(set);
 listen<NowPlaying | null>("media:update", (e) => set(e.payload));
@@ -119,4 +129,4 @@ export async function artworkColor(src: string): Promise<string | null> {
   return vividColor(ctx.getImageData(0, 0, 16, 16).data);
 }
 
-export const mediaUi = $state<{ lyrics: boolean; line: string | null; artColor: string | null }>({ lyrics: false, line: null, artColor: null });
+export const mediaUi = $state<{ lyrics: boolean; line: string | null; artColor: string | null; playerIcon: string | null }>({ lyrics: false, line: null, artColor: null, playerIcon: null });

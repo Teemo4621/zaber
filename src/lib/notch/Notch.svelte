@@ -33,11 +33,13 @@
   import { bytes, files } from "$lib/modules/files/files.svelte";
   import ClaudeSessions from "$lib/modules/claude/ClaudeSessions.svelte";
   import AgentLogo from "$lib/agents/AgentLogo.svelte";
-  import { answer, busy, claude, prune } from "$lib/modules/claude/claude.svelte";
+  import { answer, asks, busy, claude, head, panelSize, prune } from "$lib/modules/claude/claude.svelte";
   import Companion, { wakeCompanion } from "./Companion.svelte";
   import { cubicOut } from "svelte/easing";
   import { untrack } from "svelte";
   import { feel, pop, strainAt, stretch } from "./nudge.svelte";
+  import EdgeLight from "./EdgeLight.svelte";
+  import { flashEdge } from "./edge.svelte";
   import Peek from "./Peek.svelte";
   import { watchUpdates } from "$lib/update.svelte";
   import { deviceLevels, dismissPeek, holdPeek, peeks, showPeek, type Peek as PeekT } from "./peeks.svelte";
@@ -90,7 +92,7 @@
   }
   let message = $state<Extract<PeekT, { kind: "notification" }> | null>(null);
   let asking = $state(false);
-  const request = $derived(asking ? (claude.queue[0] ?? null) : null);
+  const request = $derived(asking ? head() : null);
   let intro = $state<"dot" | "pill" | "eyes" | "welcome" | null>("dot");
   const scale = $derived(settings.value.notchSize);
 
@@ -119,7 +121,10 @@
     if (away) return { w: IDLE.w, h: 0 };
     if (intro) return intro === "dot" ? DOT : intro === "welcome" ? below(WELCOME) : IDLE;
     if (message) return below(MESSAGE);
-    if (request) return below({ w: 480, h: request.kind === "permission" ? 196 : Math.min(300, 140 + request.fields.reduce((h, f) => h + (f.kind === "enum" ? f.options.length * 42 : 42), 0)) });
+    if (request) {
+      const size = panelSize(request);
+      return below({ w: size.w, h: Math.min(size.h, Math.floor(320 / scale) - inset - GAP - 6) });
+    }
     if (expanded) return below(tab === "media" && mediaUi.lyrics && media.now ? LYRICS : EXPANDED);
     if (collapsed === "peek" && peeks.current) {
       const p = peeks.current;
@@ -189,7 +194,7 @@
   });
 
   $effect(() => {
-    invoke("claude_set_wait", { secs: settings.value.claudeWait });
+    invoke("claude_set_wait", { secs: settings.value.claudeWait, reply: settings.value.claudeReply });
   });
 
   $effect(() => {
@@ -211,7 +216,8 @@
   });
 
   function open() {
-    if (claude.queue.length && peeks.current?.kind !== "notification") {
+    const reply = claude.queue.length && (keys || (peeks.current?.kind === "claudeNote" && peeks.current.reply));
+    if ((asks().length || reply) && peeks.current?.kind !== "notification") {
       asking = true;
       return;
     }
@@ -272,7 +278,7 @@
     if (!hovering) {
       expanded = false;
       if (message) closeMessage();
-      asking = false;
+      if (!claude.typing) asking = false;
       if (intro === "welcome") endIntro();
       return;
     }
@@ -314,7 +320,10 @@
     if (refocus) invoke("notch_release_keys");
   }
   const unlistenFocus = getCurrentWindow().onFocusChanged(({ payload }) => {
-    if (!payload) closeKeys(false);
+    if (payload) return;
+    claude.typing = false;
+    if (!hovering) asking = false;
+    closeKeys(false);
   });
   $effect(() => {
     if (keys && asking && !request) closeKeys();
@@ -324,7 +333,9 @@
     const typing = (e.target as HTMLElement).closest("input, textarea, select");
     if (e.key === "Escape") {
       e.preventDefault();
-      if (request) answer(request, { kind: request.kind === "permission" ? "deny" : "decline" });
+      if (request?.kind === "permission") answer(request, { kind: "deny" });
+      else if (request?.kind === "question") answer(request, { kind: "decline" });
+      else if (request?.kind === "reply") answer(request, { kind: "pass" });
       else closeKeys();
       return;
     }
@@ -382,11 +393,13 @@
     });
   });
   const unlistenWelcome = listen("notch:welcome", () => playIntro(true));
+  const unlistenEdge = listen<"ask" | "done">("notch:edge", ({ payload }) => flashEdge(payload));
 
   onDestroy(() => {
     clearTimeout(openTimer);
     endIntro();
     unlistenWelcome.then((f) => f());
+    unlistenEdge.then((f) => f());
     unlistenHover.then((f) => f());
     unlistenDrop.then((f) => f());
     unlistenKeys.then((f) => f());
@@ -476,6 +489,9 @@
     </span>
   {/if}
 </span>
+{#if settings.value.edgeLight && !away}
+  <EdgeLight w={box.w} h={box.h} {radius} {ear} {island} waiting={asks().length > 0} />
+{/if}
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div
   class="notch"
@@ -583,7 +599,7 @@
         {:else if tab === "notes"}
           <NotesView />
         {:else if tab === "agents"}
-          <ClaudeSessions />
+          <ClaudeSessions onpick={(id) => ((claude.picked = id), (asking = true))} />
         {:else if tab === "water"}
           <WaterView />
         {:else if tab === "shelf"}
