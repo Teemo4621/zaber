@@ -3,7 +3,7 @@
   import Icon from "$lib/Icon.svelte";
   import TimeSpin from "$lib/TimeSpin.svelte";
   import { locale, t } from "$lib/i18n.svelte";
-  import { dueAt, setDone, today as todayKey, todo, type Task } from "$lib/modules/todo/todo.svelte";
+  import { dueAt, removeTask, setDone, today as todayKey, todo, type Task } from "$lib/modules/todo/todo.svelte";
   import { addAppointment, calendar, clock, loadWeek, onDay, refreshCalendar, removeAppointment, skipAppointment, startOfWeek, tomorrowFirst } from "./calendar.svelte";
   import { addDays, dayKey, firstDay, REPEATS, type Repeat } from "./repeat";
 
@@ -154,6 +154,7 @@
               <button class="check" role="checkbox" aria-checked={task.done} aria-label={task.title} onclick={() => setDone(task.id, !task.done)}><span class:on={task.done}><Icon name="check" size={12} /></span></button>
               <span class="what">{task.title}</span>
               {#if task.time}<time class:late={!task.done && (task.day < todayKey() || (dueAt(task) ?? Infinity) <= now)}>{task.time}</time>{/if}
+              <button class="mini" aria-label={t("todo.delete", { title: task.title })} onclick={() => removeTask(task.id)}><Icon name="x" size={14} /></button>
             </li>
           {:else if e}
             {@const live = isToday && e.startMs <= now}
