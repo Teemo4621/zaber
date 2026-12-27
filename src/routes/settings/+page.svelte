@@ -12,6 +12,8 @@
   import { flashEdge } from "$lib/notch/edge.svelte";
   import EdgeLight from "$lib/notch/EdgeLight.svelte";
   import Face, { type Mood } from "$lib/notch/Face.svelte";
+  import Artwork from "$lib/modules/media/Artwork.svelte";
+  import { media } from "$lib/modules/media/media.svelte";
   import { status } from "$lib/status.svelte";
   import { checkForUpdate, installUpdate, updater } from "$lib/update.svelte";
 
@@ -471,18 +473,20 @@
         </div>
       </div>
     {:else if section === "appearance"}
-      <div class="preview" aria-hidden="true">
-        <span class="pv-label">{t("set.preview")}</span>
-        <div class="pv-row" class:island={s.shape === "island"} style:zoom={notchSize}>
-          <div class="pv" style:width="200px">
-            <span class="art"></span>
+      <div class="duo" class:island={s.shape === "island"} aria-hidden="true">
+        <div class="preview">
+          <div class="pv" style:zoom={notchSize}><div class="in">
+            <Artwork src={media.now?.artwork ?? null} size={22} />
+            {#if s.companion && s.look.dance}<Face look={s.look} mood="awake" scale={0.9} />{/if}
             <span class="wave"><i></i><i></i><i></i><i></i></span>
-          </div>
-          <div class="pv" style:width="240px">
+          </div></div>
+        </div>
+        <div class="preview">
+          <div class="pv" style:zoom={notchSize}><div class="in">
             <Icon name="volume" size={16} />
             <span class="bar"><span></span></span>
             <span class="num">64</span>
-          </div>
+          </div></div>
         </div>
       </div>
 
@@ -539,16 +543,15 @@
       </div>
       {#if s.edgeLight}
         {@const island = s.shape === "island"}
-        <div class="preview stage" class:top={!island}>
-          <span class="pv-label" aria-hidden="true">{t("set.preview")}</span>
+        <div class="preview" class:island aria-hidden="true">
           <div class="pv-edge">
-            <EdgeLight w={300} h={44} radius={island ? 22 : 14} ear={9} {island} waiting={false} solid />
+            <EdgeLight w={300} h={56} radius={island ? 28 : 18} ear={10} {island} waiting={false} solid />
           </div>
-          <div class="acts">
-            {#each ["ask", "done"] as const as tone (tone)}
-              <button class="sbtn" onclick={() => tryEdge(tone)}><Icon name="play" size={13} filled />{t(`set.edge.${tone}`)}</button>
-            {/each}
-          </div>
+        </div>
+        <div class="acts">
+          {#each ["ask", "done"] as const as tone (tone)}
+            <button class="sbtn" onclick={() => tryEdge(tone)}><Icon name="play" size={13} filled />{t(`set.edge.${tone}`)}</button>
+          {/each}
         </div>
 
         <div class="card">
@@ -587,9 +590,8 @@
         {@render toggle("eye", t("set.companion"), t("set.companionHint"), s.companion, (on) => set("companion", on))}
       </div>
       {#if s.companion}
-        <div class="preview stage">
-          <span class="pv-label" aria-hidden="true">{t("set.preview")}</span>
-          <div class="pal-pill" aria-hidden="true"><Face look={s.look} {mood} scale={1.9} /></div>
+        <div class="preview" class:island={s.shape === "island"} aria-hidden="true">
+          <div class="pv pal" style:zoom={2.6}><div class="in"><Face look={s.look} {mood} /></div></div>
         </div>
         <div class="acts">
           {#each ["curious", "cheer", "happy", "startle", "yawn", "dance"] as const as m (m)}
@@ -1211,33 +1213,10 @@
     height: 20px;
     border-radius: 50%;
   }
-  .stage {
-    display: grid;
-    place-items: center;
-  }
-  .stage.top {
-    align-items: start;
-  }
   .pv-edge {
     position: relative;
     width: 300px;
-    height: 44px;
-  }
-  .stage:not(.top) .pv-edge {
-    margin-bottom: 40px;
-  }
-  .stage .acts {
-    position: absolute;
-    bottom: 12px;
-    right: 12px;
-  }
-  .pal-pill {
-    width: 260px;
-    height: 72px;
-    border-radius: 36px;
-    background: #000;
-    display: grid;
-    place-items: center;
+    height: 56px;
   }
   .acts {
     display: flex;
@@ -1283,55 +1262,81 @@
     width: 0;
     height: 0;
   }
+  .duo {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
   .preview {
-    position: relative;
-    height: 150px;
+    height: 116px;
     border-radius: 14px;
-    background:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 100' preserveAspectRatio='none'%3E%3Cpath d='M0 58 L38 40 L70 52 L112 26 L150 46 L196 22 L238 44 L282 30 L326 50 L364 34 L400 46 V100 H0Z' fill='%23474c78'/%3E%3Cpath d='M0 78 L46 60 L92 72 L140 54 L188 70 L232 58 L276 74 L322 60 L366 72 L400 64 V100 H0Z' fill='%2326283f'/%3E%3C/svg%3E")
-        bottom / 100% 62% no-repeat,
-      radial-gradient(circle at 72% 78%, #ffd9a0 0 14px, #ffb37a66 15px, transparent 60px),
-      linear-gradient(180deg, #141a33 0%, #2c3a6b 40%, #8a6a8f 72%, #e59a72 100%);
-    overflow: hidden;
-  }
-  .pv-label {
-    position: absolute;
-    left: 12px;
-    bottom: 10px;
-    font-size: 11px;
-    font-weight: 600;
-    color: #ffffffcc;
-  }
-  .pv-row {
+    background: #57575c;
     display: flex;
     justify-content: center;
-    gap: 16px;
-    flex-wrap: wrap;
+    align-items: flex-start;
+    overflow: hidden;
+  }
+  .island .preview,
+  .preview.island {
+    align-items: center;
+  }
+  .duo .preview {
+    height: 80px;
   }
   .pv {
-    height: 34px;
-    border-radius: 0 0 14px 14px;
+    --ear: 7px;
+    position: relative;
+    width: 200px;
+    height: 32px;
+    margin-top: -0.5px;
     box-sizing: border-box;
-    padding: 0 14px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
+    border-radius: 0 0 12px 12px;
     background: var(--notch-fill);
     border: var(--notch-border);
     border-top: 0;
     color: var(--notch-fg);
     font-size: var(--pill-text);
   }
+  .in {
+    height: 100%;
+    box-sizing: border-box;
+    padding: 0 12px;
+    border-radius: inherit;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .pal {
+    width: 120px;
+  }
+  .pal .in {
+    justify-content: center;
+  }
+  .pv::before,
+  .pv::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    width: var(--ear);
+    height: var(--ear);
+  }
+  .pv::before {
+    right: 100%;
+    background: radial-gradient(circle at 0 100%, transparent calc(var(--ear) - 0.5px), var(--notch-bg) var(--ear));
+  }
+  .pv::after {
+    left: 100%;
+    background: radial-gradient(circle at 100% 100%, transparent calc(var(--ear) - 0.5px), var(--notch-bg) var(--ear));
+  }
   .island .pv {
-    border-radius: 17px;
+    border-radius: 16px;
     border-top: var(--notch-border);
   }
-  .pv .art {
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-    background: #5e5ce6;
+  .island .pv::before,
+  .island .pv::after {
+    display: none;
   }
   .pv .wave {
     display: flex;

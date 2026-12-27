@@ -23,7 +23,7 @@
 - A dot that shows while an app is using your mic or camera
 - Claude Code support: answer its permission requests from the notch, see which sessions are
   running and check your plan's 5-hour and weekly usage
-- A pair of eyes that dozes off while you're away from the computer
+- A small face that dozes off while you're away from the computer
 
 Zaber runs entirely on your computer. It has no account and sends no telemetry, and it only goes
 online for features that need to, such as looking up lyrics. [docs/PRODUCT.md](docs/PRODUCT.md)
