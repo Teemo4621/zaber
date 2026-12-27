@@ -17,60 +17,56 @@
   <g class="eye {side}" class:framed={look.wear === "glasses"} style:transform-origin="{x}px 13px">
     <g class="open" style:transform-origin="{x}px 13px">
       {#if look.eyes === "round" || (look.eyes === "sleepy" && (mood === "startle" || mood === "curious"))}
-        <circle cx={x} cy="13" r="3.9" />
-        <circle class="glint" cx={x + 1.3} cy="11.6" r="1.1" />
+        <circle cx={x} cy="13" r="4.8" />
       {:else if look.eyes === "square"}
-        <rect x={x - 3.5} y="9.5" width="7" height="7" rx="1.9" />
+        <rect x={x - 4.2} y="8.6" width="8.4" height="8.8" rx="2.4" />
       {:else if look.eyes === "cat"}
-        <ellipse cx={x} cy="13" rx="4" ry="4.5" />
-        <ellipse class="glint" cx={x} cy="13" rx="1.1" ry="3.3" />
+        <ellipse cx={x} cy="13" rx="4.7" ry="5.4" />
+        <ellipse class="slit" cx={x} cy="13" rx="1.2" ry="3.9" />
       {:else if look.eyes === "sleepy"}
-        <path class="line lid" d="M{x - 3.4} 12.4q3.4 3.8 6.8 0" />
+        <path d="M{x - 4.8} 11.4a1 1 0 0 1 1-1h7.6a1 1 0 0 1 1 1a4.8 4.9 0 0 1-9.6 0z" />
       {:else}
-        <rect x={x - 3} y="8.4" width="6" height="9.2" rx="3" />
-        <circle class="glint" cx={x + 0.9} cy="10.9" r="1" />
+        <rect x={x - 3.7} y="7.5" width="7.4" height="11" rx="3.7" />
       {/if}
     </g>
-    <path class="line arc" d="M{x - 3.2} 14.4a3.2 3.6 0 0 1 6.4 0" />
+    <path class="line arc" d="M{x - 3.9} 14.8a3.9 4.2 0 0 1 7.8 0" />
   </g>
 {/snippet}
 
-<svg class="face {mood} {look.energy}" class:blink viewBox="0 {TALL.includes(look.wear) ? 0 : 2.1} 56 24" width={56 * size} height={24 * size} style:--ink={color} style:--gaze="{gaze * 1.2}px" aria-hidden="true">
+<svg class="face {mood} {look.energy}" class:blink viewBox="0 {TALL.includes(look.wear) ? 0 : 1.2} 56 24" width={56 * size} height={24 * size} style:--ink={color} style:--gaze="{gaze * 1.6}px" aria-hidden="true">
   <g class="head">
     {#if look.wear === "ears"}
-      <path class="ear ear-l" d="M12.6 12 13 2.4q.1-1.6 1.5-.8L24 6.6z" />
-      <path class="ear ear-r" d="M43.4 12 43 2.4q-.1-1.6-1.5-.8L32 6.6z" />
+      <path class="line band" d="M11 9.6 12.4 2.3Q12.7 1 13.9 1.7L20 5.2Q28 3.8 36 5.2L42.1 1.7Q43.3 1 43.6 2.3L45 9.6" />
     {:else if look.wear === "antenna"}
-      <g class="antenna"><path class="stem" d="M28 6V3" /><circle cx="28" cy="2.4" r="2.1" /></g>
+      <path class="line band" d="M22.5 6.8Q28 4.4 33.5 6.8" />
+      <g class="antenna"><path class="line" d="M28 5.4V3.4" /><circle cx="28" cy="2" r="1.9" /></g>
+    {:else if look.wear === "hat"}
+      <g class="hat"><path d="M19.6 4.6 20.7.8Q20.9 0 21.8 0h12.4q.9 0 1.1.8l1.1 3.8z" /><rect x="12.5" y="4" width="31" height="2.1" rx="1.05" /></g>
     {/if}
-    <rect x="10.5" y="4.8" width="35" height="18.6" rx="8.8" />
     <g class="gaze">
       {#if look.wear === "blush"}
-        <ellipse class="blush" cx="15.4" cy="18" rx="2.2" ry="1.4" />
-        <ellipse class="blush" cx="40.6" cy="18" rx="2.2" ry="1.4" />
+        <ellipse class="blush" cx="11.8" cy="18.8" rx="2.7" ry="1.6" />
+        <ellipse class="blush" cx="44.2" cy="18.8" rx="2.7" ry="1.6" />
       {/if}
-      {@render eye(21, "left")}
-      {@render eye(35, "right")}
-      <g transform={look.wear === "glasses" ? "translate(0 1.6)" : undefined}>
+      {@render eye(19, "left")}
+      {@render eye(37, "right")}
+      <g transform={look.wear === "glasses" ? "translate(0 1)" : undefined}>
         {#if mood === "yawn" || mood === "startle"}
-          <ellipse class="gape" cx="28" cy="18.4" rx="2.1" ry="2.3" />
+          <ellipse class="gape" cx="28" cy="19.3" rx="2.1" ry="2.3" />
         {:else if look.mouth === "smile"}
-          <path class="line" d="M25.6 17.2q2.4 2.7 4.8 0" />
+          <path class="line" d="M25.3 18.2q2.7 2.9 5.4 0" />
         {:else if look.mouth === "cat"}
-          <path class="line" d="M24.4 17.2q1.8 2.4 3.6 0q1.8 2.4 3.6 0" />
+          <path class="line" d="M24.2 18.2q1.9 2.5 3.8 0q1.9 2.5 3.8 0" />
         {:else if look.mouth === "small"}
-          <path class="line" d="M26.8 18h2.4" />
+          <path class="line" d="M26.7 19h2.6" />
         {/if}
       </g>
       {#if look.wear === "glasses"}
-        <path class="line rim" d="M26.7 12.2q1.3-1 2.6 0" />
-        <circle class="line rim" cx="21" cy="13" r="5.8" />
-        <circle class="line rim" cx="35" cy="13" r="5.8" />
+        <path class="line rim" d="M26 12.2q2-1.4 4 0" />
+        <circle class="line rim" cx="19" cy="13" r="7" />
+        <circle class="line rim" cx="37" cy="13" r="7" />
       {/if}
     </g>
-    {#if look.wear === "hat"}
-      <g class="hat"><path d="M20.5 5 21.4 1Q21.6 0 22.6 0h10.8q1 0 1.2 1l.9 4z" /><rect x="15.5" y="4.3" width="25" height="2.5" rx="1.25" /></g>
-    {/if}
   </g>
   {#if mood === "yawn"}<text class="z" x="48" y="10">z</text><text class="z two" x="51" y="7">z</text>{/if}
   {#if mood === "startle"}<text class="sign" x="49" y="10">!</text>{/if}
@@ -115,56 +111,38 @@
       transform 260ms cubic-bezier(0.34, 1.3, 0.64, 1),
       opacity 120ms ease-out;
   }
-  .gaze {
-    fill: var(--face-ink);
-  }
   .line {
     fill: none;
-    stroke: var(--face-ink);
-    stroke-width: 1.4;
+    stroke: var(--ink);
+    stroke-width: 1.6;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .lid {
-    stroke-width: 1.8;
-  }
   .arc {
-    stroke-width: 1.8;
+    stroke-width: 2.1;
     opacity: 0;
     transition: opacity 120ms ease-out;
   }
-  .stem {
-    stroke: var(--ink);
-    stroke-width: 1.7;
-  }
-  .glint {
-    fill: var(--ink);
+  .slit {
+    fill: var(--notch-bg);
   }
   .framed {
-    transform: scale(0.76);
+    transform: scale(0.8);
   }
   .rim {
-    stroke-width: 1;
+    stroke-width: 1.2;
+    stroke: color-mix(in srgb, var(--ink) 72%, var(--notch-bg));
   }
   .blush {
     fill: var(--face-blush);
   }
-  .hat {
-    fill: var(--accent-focus);
-    stroke: var(--notch-bg);
-    stroke-width: 0.7;
-    paint-order: stroke;
-  }
-  .ear,
+  .band,
   .hat,
   .antenna {
     transition: transform 420ms cubic-bezier(0.34, 1.6, 0.64, 1);
   }
-  .ear-l {
-    transform-origin: 17px 8px;
-  }
-  .ear-r {
-    transform-origin: 39px 8px;
+  .band {
+    transform-origin: 28px 8px;
   }
   .antenna {
     transform-origin: 28px 6px;
@@ -185,13 +163,8 @@
     opacity: 0.5;
     transition-duration: 900ms;
   }
-  .asleep .ear-l,
-  .yawn .ear-l {
-    transform: rotate(-9deg);
-  }
-  .asleep .ear-r,
-  .yawn .ear-r {
-    transform: rotate(9deg);
+  :is(.asleep, .yawn) .band {
+    transform: translateY(1px) scaleY(0.86);
   }
   .asleep .antenna {
     transform: rotate(38deg);
@@ -205,7 +178,7 @@
     transition-duration: 700ms;
   }
   .gape {
-    transform-origin: 28px 18.4px;
+    transform-origin: 28px 19.3px;
     animation: gape 1.7s ease-in-out both;
   }
   .startle .gape {
@@ -225,9 +198,6 @@
   }
   .curious .left .open {
     transform: scaleY(0.78);
-  }
-  .curious .ear-l {
-    transform: rotate(-12deg);
   }
   :is(.wave, .happy, .cheer) .open {
     opacity: 0;
