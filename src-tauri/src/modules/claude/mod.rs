@@ -288,16 +288,46 @@ fn detail(tool: &str, input: &Value) -> (String, bool) {
     (clip(body.trim_end(), DETAIL), diff)
 }
 
+fn tail(path: &str, bytes: u64) -> Option<String> {
+    let mut f = fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(len.saturating_sub(bytes))).ok()?;
+    let mut buf = Vec::new();
+    f.read_to_end(&mut buf).ok()?;
+    Some(String::from_utf8_lossy(&buf).into_owned())
+}
+
+const TAIL: u64 = 64 * 1024;
+
+fn entrypoint(transcript: &str) -> Option<String> {
+    tail(transcript, TAIL)?.rsplit_once("\"entrypoint\":\"")?.1.split('"').next().map(str::to_string)
+}
+
 fn scripted(transcript: &str) -> bool {
-    let read = || -> std::io::Result<String> {
-        let mut f = fs::File::open(transcript)?;
-        let len = f.metadata()?.len();
-        f.seek(SeekFrom::Start(len.saturating_sub(64 * 1024)))?;
-        let mut buf = Vec::new();
-        f.read_to_end(&mut buf)?;
-        Ok(String::from_utf8_lossy(&buf).into_owned())
-    };
-    read().is_ok_and(|t| t.rsplit_once("\"entrypoint\":\"").is_some_and(|(_, e)| e.starts_with("sdk")))
+    entrypoint(transcript).is_some_and(|e| e.starts_with("sdk"))
+}
+
+fn mode_before_plan(transcript: &str) -> Option<String> {
+    let mode = |line: &str| serde_json::from_str::<Value>(line).ok()?["permissionMode"].as_str().filter(|m| *m != "plan").map(str::to_string);
+    let len = fs::metadata(transcript).ok()?.len();
+    let mut bytes = TAIL;
+    loop {
+        let found = tail(transcript, bytes)?.rsplit('\n').filter(|l| l.contains("\"permissionMode\":")).find_map(mode);
+        if found.is_some() || bytes >= len {
+            return found;
+        }
+        bytes *= 8;
+    }
+}
+
+fn host_decides(body: &Value) -> bool {
+    let transcript = body["transcript_path"].as_str().unwrap_or_default();
+    entrypoint(transcript).is_some_and(|e| e != "cli")
+        && match body["permission_mode"].as_str() {
+            Some("bypassPermissions") => true,
+            Some("plan") => mode_before_plan(transcript).as_deref() == Some("bypassPermissions"),
+            _ => false,
+        }
 }
 
 fn reply_seconds(body: &Value) -> u64 {
@@ -622,6 +652,9 @@ fn serve(app: &AppHandle, stream: TcpStream, token: &str) -> std::io::Result<()>
                 req.detail = clip(plan, 60_000);
                 return ask(app, &stream, req, input.clone(), Vec::new(), wait.max(CHOICE_WAIT));
             }
+            if host_decides(&body) {
+                return respond(&stream, "200 OK", "");
+            }
             let suggestions = body["permission_suggestions"].as_array().cloned().unwrap_or_default();
             let mut req = request("permission", &body, Some(tool));
             req.summary = summary(tool, &input);
@@ -757,5 +790,30 @@ mod tests {
         let f = fields(&json!({ "properties": { "db": { "type": "string", "enum": ["pg", "sqlite"], "title": "Database" }, "n": { "type": "integer" } }, "required": ["db"] }));
         assert_eq!((f[0].kind.as_str(), f[0].required, f[0].options.len()), ("enum", true, 2));
         assert_eq!(f[1].kind, "number");
+    }
+
+    #[test]
+    fn full_access_in_a_host_app_is_left_to_the_host() {
+        let path = std::env::temp_dir().join(format!("zaber-mode-{}.jsonl", std::process::id()));
+        let line = |mode: &str, entry: &str| format!("{{\"type\":\"user\",\"permissionMode\":\"{mode}\",\"entrypoint\":\"{entry}\"}}\n");
+        let quiet = |mode: &str, transcript: String| {
+            std::fs::write(&path, transcript).unwrap();
+            host_decides(&json!({ "permission_mode": mode, "transcript_path": path }))
+        };
+        let (full, plan) = (line("bypassPermissions", "orca"), line("plan", "orca"));
+        assert!(quiet("bypassPermissions", full.clone()));
+        assert!(quiet("plan", format!("{full}{plan}")));
+        let talk = "{\"type\":\"assistant\",\"entrypoint\":\"orca\",\"text\":\"x\"}\n".repeat(4000);
+        assert!(quiet("plan", format!("{full}{plan}{talk}")));
+        let quoted = json!({ "entrypoint": "orca", "text": "\"permissionMode\":\"default\"", "result": { "permissionMode": "default" } });
+        assert!(quiet("plan", format!("{full}{plan}{quoted}\n")));
+
+        assert!(!quiet("plan", format!("{full}{}{plan}", line("default", "orca"))));
+        assert!(!quiet("default", full.clone()));
+        assert!(!quiet("plan", plan.clone()));
+        assert!(!quiet("bypassPermissions", line("bypassPermissions", "cli")));
+        assert!(!quiet("bypassPermissions", String::new()));
+        std::fs::remove_file(&path).unwrap();
+        assert!(!host_decides(&json!({ "permission_mode": "bypassPermissions", "transcript_path": path })));
     }
 }
