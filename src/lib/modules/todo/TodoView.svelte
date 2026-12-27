@@ -2,8 +2,8 @@
   import { fly } from "svelte/transition";
   import Icon from "$lib/Icon.svelte";
   import { reduceMotion } from "$lib/theme.svelte";
-  import { t } from "$lib/i18n.svelte";
-  import { addTask, removeTask, renameTask, setDone, visibleTasks } from "./todo.svelte";
+  import { locale, t } from "$lib/i18n.svelte";
+  import { addTask, removeTask, renameTask, setDone, today, visibleTasks } from "./todo.svelte";
 
   let title = $state("");
   let time = $state("");
@@ -101,7 +101,9 @@
         {:else}
           <button class="title" ondblclick={() => (editing = task.id)}>{task.title}</button>
         {/if}
-        {#if task.time}
+        {#if task.day > today()}
+          <span class="at">{new Date(`${task.day}T00:00`).toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" })} {task.time ?? ""}</span>
+        {:else if task.time}
           <span class="at" class:soon={!task.done && task.time <= now()}>{task.time}</span>
         {/if}
         <button class="del" aria-label={t("todo.delete", { title: task.title })} onclick={() => removeTask(task.id)}>

@@ -40,6 +40,7 @@ export type Settings = {
   pillPriority: "focus" | "media";
   lyrics: boolean;
   calendarHeadsUp: number;
+  upNext: number;
   peeks: Record<PeekKind, boolean>;
   peekSeconds: number;
   volumeKeys: boolean;
@@ -74,6 +75,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pillPriority: "focus",
   lyrics: true,
   calendarHeadsUp: 5,
+  upNext: 60,
   peeks: { volume: true, caps: true, layout: true, power: true, network: true, audio: true, notification: true, battery: true, brightness: true, clipboard: true, devices: true, deviceBattery: true, mic: true, privacy: true, files: true },
   peekSeconds: 2,
   volumeKeys: true,

@@ -12,6 +12,8 @@
   import { status } from "$lib/status.svelte";
   import { checkForUpdate, installUpdate, updater } from "$lib/update.svelte";
 
+  const MAC = navigator.userAgent.includes("Mac");
+
   type Section = "general" | "tabs" | "peeks" | "replies" | "appearance" | "companion" | "about";
   let section = $state<Section>("general");
   let query = $state("");
@@ -318,6 +320,27 @@
             {#each [1, 5, 10, 15] as n (n)}<option value={n}>{t("set.minBefore", { n })}</option>{/each}
             <option value={0}>{t("set.off")}</option>
           </select>
+        </div>
+        <div class="row">
+          {@render badge("clock")}
+          <div class="rt"><b>{t("set.upNext")}</b><span>{t("set.upNextHint")}</span></div>
+          <select value={s.upNext} onchange={(e) => set("upNext", +e.currentTarget.value)} aria-label={t("set.upNext")}>
+            {#each [30, 60, 120] as n (n)}<option value={n}>{t("set.minBefore", { n })}</option>{/each}
+            <option value={0}>{t("set.off")}</option>
+          </select>
+        </div>
+      </div>
+      <p class="cap">{t("set.cap.keys")}</p>
+      <div class="card">
+        <div class="row">
+          {@render badge("pencil")}
+          <div class="rt"><b>{t("cap.title")}</b><span>{t("cap.hint")}</span></div>
+          <b>Ctrl+{MAC ? "Option" : "Alt"}+T</b>
+        </div>
+        <div class="row">
+          {@render badge("keyboard")}
+          <div class="rt"><b>{t("set.openKey")}</b><span>{t("set.openKeyHint")}</span></div>
+          <b>{MAC ? "Ctrl+Option+N" : "Ctrl+Alt+Space"}</b>
         </div>
       </div>
     {:else if section === "peeks"}

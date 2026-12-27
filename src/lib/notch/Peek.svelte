@@ -63,6 +63,9 @@
     {:else}
       <button class="btn solid small" style:background="var(--accent-media)" onclick={installUpdate}>{t("upd.install")}</button>
     {/if}
+  {:else if peek.kind === "saved"}
+    <span class="what grow"><span style:color="var(--accent-media)"><Icon name={peek.as === "note" ? "pencil" : peek.as === "event" ? "calendarCheck" : "todo"} size={16} /></span><span class="ellipsis">{peek.title}</span></span>
+    <span class="dim">{peek.when}</span>
   {:else if peek.kind === "power"}
     <span class="what"><Battery level={peek.battery ?? 100} charging />{t("peek.charging")}</span>
     {#if peek.battery !== null}<span class="num" style:color="var(--accent-media)">{peek.battery}%</span>{/if}

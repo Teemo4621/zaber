@@ -15,6 +15,8 @@ Shelf, To-do, HUD & peeks). Build to them.
 | Idle (collapsed) | 180 × 32 | **Empty** — no clock. Reserved for the resting companion animation |
 | Playing (collapsed) | 260 × 32 | Artwork left (22 px), sound-wave bars right |
 | Focus running (collapsed) | 260 × 32 | Progress ring left, `24:13` right — beats the media pill |
+| Up next (collapsed) | 300 × 32 | Color bar + title, minutes left; only when nothing else is live |
+| Quick capture | 460 × 106 | One field, Task/Event/Note, what was understood |
 | Peek (HUD, status, reminder, due alert) | 300–340 × 36–40 | Icon + short text/value; folds back after ~2 s (alerts stay until acted on) |
 | Expanded (hover) | 480 × 200–220 | Tab row (Media · Focus · To-do · Water · Shelf) + clock on the right, then the tab's page |
 | Lyrics open | 640 × 240 | Split: compact player left, lyric lines right |

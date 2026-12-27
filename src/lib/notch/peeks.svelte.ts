@@ -26,6 +26,7 @@ export type Peek =
   | { kind: "privacy"; device: "mic" | "camera"; app: string }
   | { kind: "file"; file: NewFile }
   | { kind: "update"; version: string }
+  | { kind: "saved"; as: "task" | "event" | "note"; title: string; when: string }
   | { kind: "claude"; count: number }
   | { kind: "claudeNote"; tone: "done" | "waiting" | "handed" | "ok" | "no"; title: string; sub: string; reply?: boolean };
 

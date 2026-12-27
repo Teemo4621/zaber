@@ -108,12 +108,18 @@ pub fn notch_set_display(app: AppHandle, mode: &str) -> Result<(), String> {
 
 static BEFORE: AtomicIsize = AtomicIsize::new(0);
 
-pub fn take_keys(app: &AppHandle) {
+pub fn take_keys(app: &AppHandle, event: &str) {
     let Some(win) = app.get_webview_window("notch") else { return };
     #[cfg(windows)]
-    BEFORE.store(unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() }.0 as isize, Ordering::Relaxed);
+    {
+        let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() }.0 as isize;
+        if win.hwnd().is_ok_and(|own| own.0 as isize != front) {
+            BEFORE.store(front, Ordering::Relaxed);
+        }
+    }
+    let _ = notch_set_visible(win.clone(), true);
     let _ = win.set_focus();
-    let _ = app.emit("notch:keys", ());
+    let _ = app.emit(event, ());
 }
 
 #[tauri::command]

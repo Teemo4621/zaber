@@ -13,6 +13,10 @@
   import { status } from "$lib/status.svelte";
   import { reduceMotion } from "$lib/theme.svelte";
   import CalendarView from "$lib/modules/calendar/CalendarView.svelte";
+  import NextPill from "$lib/modules/calendar/NextPill.svelte";
+  import { nextUp } from "$lib/modules/calendar/calendar.svelte";
+  import CaptureView from "$lib/modules/capture/CaptureView.svelte";
+  import { capture, clearCapture } from "$lib/modules/capture/capture.svelte";
   import FocusPill from "$lib/modules/focus/FocusPill.svelte";
   import FocusView from "$lib/modules/focus/FocusView.svelte";
   import { focus, running as focusRunning } from "$lib/modules/focus/focus.svelte";
@@ -71,13 +75,15 @@
   const PEEK_W: Record<PeekT["kind"], number> = {
     volume: 300, caps: 300, layout: 300, power: 300, network: 300, audio: 380, focus: 300, water: 320, todo: 360, calendar: 380,
     notification: 400, battery: 320, brightness: 300, clipboard: 340, device: 340, deviceBattery: 340,
-    claude: 420, claudeNote: 360, mic: 300, privacy: 340, file: 420, update: 360,
+    claude: 420, claudeNote: 360, saved: 400, mic: 300, privacy: 340, file: 420, update: 360,
   };
   const ACTION_PEEKS: PeekT["kind"][] = ["water", "todo", "calendar", "device", "file", "update"];
   watchUpdates(() => settings.value.autoUpdate, (version) => showPeek({ kind: "update", version }, 12));
   const AGENT_PILL = $derived({ w: 300, h: pillH });
   const DOWNLOAD_PILL = $derived({ w: 340, h: pillH });
   const LIVE_LYRIC = $derived(hardware ? { w: 360, h: pillH + 24 } : { w: 440, h: pillH });
+  const NEXT_PILL = $derived({ w: 300, h: pillH });
+  const CAPTURE = { w: 460, h: 106 };
   const MESSAGE = { w: 440, h: 168 };
   const DOT = { w: 10, h: 10 };
   const WELCOME = { w: 420, h: 170 };
@@ -115,20 +121,23 @@
   });
   const agentsWaiting = $derived(busy().some((s) => s.state === "waiting"));
   const privacy = $derived({ mic: !!status.now?.micApps.length, cam: !!status.now?.cameraApps.length });
+  const next = $derived(nextUp());
   const playing = $derived(media.now?.playing ?? false);
   const timing = $derived(focus.phase !== "ready" && focusRunning());
   const collapsed = $derived.by(() => {
     if (peeks.current) return "peek";
     const order = settings.value.pillPriority === "focus" ? (["focus", "media"] as const) : (["media", "focus"] as const);
-    return order.find((k) => (k === "focus" ? timing : playing)) ?? (agents ? "agents" : files.downloading.length ? "download" : "idle");
+    return order.find((k) => (k === "focus" ? timing : playing)) ?? (agents ? "agents" : files.downloading.length ? "download" : next ? "next" : "idle");
   });
 
-  const pillBusy = $derived(!expanded && !message && !request && !intro && (collapsed === "media" || collapsed === "focus" || collapsed === "agents"));
+  const panel = $derived(expanded || !!message || !!request || capture.open);
+  const pillBusy = $derived(!panel && !intro && (collapsed === "media" || collapsed === "focus" || collapsed === "agents"));
   const hud = $derived(!!peeks.current && peeks.current.kind !== "notification");
-  const away = $derived(settings.value.hideFullscreen && (status.now?.fullscreen ?? false) && !hud && !intro);
+  const away = $derived(settings.value.hideFullscreen && (status.now?.fullscreen ?? false) && !hud && !intro && !keys);
   const target = $derived.by(() => {
     if (away) return { w: IDLE.w, h: 0 };
     if (intro) return intro === "dot" ? DOT : intro === "welcome" ? below(WELCOME) : IDLE;
+    if (capture.open) return below(CAPTURE);
     if (message) return below(MESSAGE);
     if (request) {
       const size = panelSize(request);
@@ -141,7 +150,7 @@
       return hardware ? { w: Math.round(hardware.w), h: inset + h } : { w: PEEK_W[p.kind], h };
     }
     if (collapsed === "media" && mediaUi.lyrics && mediaUi.line) return LIVE_LYRIC;
-    return collapsed === "idle" ? IDLE : collapsed === "agents" ? AGENT_PILL : collapsed === "download" ? DOWNLOAD_PILL : PILL;
+    return collapsed === "idle" ? IDLE : collapsed === "agents" ? AGENT_PILL : collapsed === "download" ? DOWNLOAD_PILL : collapsed === "next" ? NEXT_PILL : PILL;
   });
   const OPEN = feel(0.42, 0.8);
   const CLOSE = feel(0.45, 1);
@@ -194,7 +203,7 @@
 
   $effect(() => {
     const [w, h] = [target.w * scale, target.h * scale];
-    const idle = away || (!expanded && !message && !request && !intro && collapsed === "idle" && !aura);
+    const idle = away || (!panel && !intro && (collapsed === "idle" || collapsed === "next") && !aura);
     invoke("notch_set_hit_rect", { rect: { x: (innerWidth - w) / 2, y: 0, w, h: h && h + (island ? GAP * scale : 0) }, idle });
   });
 
@@ -238,6 +247,11 @@
     if (!tabs.length) return;
     if (collapsed === "agents" && busy().some((s) => s.state === "waiting")) {
       tab = "agents";
+      expanded = true;
+      return;
+    }
+    if (collapsed === "next" && tabs.includes("calendar")) {
+      tab = "calendar";
       expanded = true;
       return;
     }
@@ -320,9 +334,20 @@
     keys = true;
     open();
   });
+  const unlistenCapture = listen("notch:capture", () => {
+    clearTimeout(openTimer);
+    if (capture.open) return closeKeys();
+    if (intro) endIntro();
+    if (message) closeMessage();
+    expanded = false;
+    asking = false;
+    keys = true;
+    capture.open = true;
+  });
   function closeKeys(refocus = true) {
     if (!keys) return;
     keys = false;
+    capture.open = false;
     expanded = false;
     asking = false;
     if (message) closeMessage();
@@ -339,6 +364,12 @@
   });
   function onKey(e: KeyboardEvent) {
     if (!keys) return;
+    if (capture.open) {
+      if (e.key !== "Escape" || e.isComposing) return;
+      e.preventDefault();
+      clearCapture();
+      return closeKeys();
+    }
     const typing = (e.target as HTMLElement).closest("input, textarea, select");
     if (request && !armed) return e.preventDefault();
     if (e.key === "Escape") {
@@ -413,6 +444,7 @@
     unlistenHover.then((f) => f());
     unlistenDrop.then((f) => f());
     unlistenKeys.then((f) => f());
+    unlistenCapture.then((f) => f());
     unlistenFocus.then((f) => f());
   });
 
@@ -478,7 +510,7 @@
   class="shell"
   class:away
   class:island
-  class:open={expanded || !!message || !!request}
+  class:open={panel}
   style:--gap="{GAP}px"
   style:width="{box.w}px"
   style:--ear="{ear}px"
@@ -513,7 +545,7 @@
   onclick={peekClick}
 >
   {#if aura}<Aura color={aura} />{/if}
-  {#if !expanded && !message && !request && !intro && collapsed !== "peek" && (privacy.mic || privacy.cam)}
+  {#if !panel && !intro && collapsed !== "peek" && (privacy.mic || privacy.cam)}
     <span class="privacy" aria-hidden="true">
       {#if privacy.mic}<i style:background="var(--accent-focus)"></i>{/if}
       {#if privacy.cam}<i style:background="var(--accent-media)"></i>{/if}
@@ -532,6 +564,10 @@
       <button class="btn solid" style:background="var(--notch-fg)" onclick={endIntro}>{t("welcome.ok")}</button>
     </div>
   {:else if intro && intro !== "eyes"}
+  {:else if capture.open}
+    <div class="body" style:width="{inner.w}px" style:height="{inner.h}px" in:reveal={{ delay: 80, duration: 280 }} out:fade={{ duration: fadeMs(90) }}>
+      <CaptureView onsaved={(saved) => (closeKeys(), asks().length || showPeek({ ...saved, kind: "saved", as: saved.kind }, 3))} />
+    </div>
   {:else if request}
     <div class="body" style:width="{inner.w}px" style:height="{inner.h}px" in:reveal={{ delay: 80, duration: 280 }} out:fade={{ duration: fadeMs(90) }}>
       <ClaudePanel {request} keys={keys && armed} />
@@ -636,6 +672,8 @@
     <div class="layer" style:width="{inner.w}px" style:height="{inner.h}px" in:reveal={{ delay: 60, duration: 220 }} out:fade={{ duration: fadeMs(80) }}><ClaudePill /></div>
   {:else if collapsed === "download"}
     <div class="layer" style:width="{inner.w}px" style:height="{inner.h}px" in:reveal={{ delay: 60, duration: 220 }} out:fade={{ duration: fadeMs(80) }}><DownloadPill /></div>
+  {:else if collapsed === "next" && next}
+    <div class="layer" style:width="{inner.w}px" style:height="{inner.h}px" in:reveal={{ delay: 60, duration: 220 }} out:fade={{ duration: fadeMs(80) }}><NextPill {next} /></div>
   {:else if intro === "eyes" || settings.value.companion}
     <div class="layer" class:wing={wing > 0} style:width="{inner.w}px" style:height="{inner.h}px" in:reveal={{ delay: 60, duration: 220 }} out:fade={{ duration: fadeMs(80) }}><Companion awake={intro === "eyes"} /></div>
   {/if}
@@ -761,6 +799,7 @@
     flex: none;
     transform-origin: top center;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     place-items: center;
   }
   .body {
