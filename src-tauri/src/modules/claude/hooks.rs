@@ -7,10 +7,11 @@ pub fn url_prefix(port: u16) -> String {
 const HOOKS: &[(&str, Option<&str>, &str, u32)] = &[
     ("PermissionRequest", None, "permission", 600),
     ("Elicitation", None, "elicitation", 600),
-    ("Stop", None, "stop", 10),
+    ("Stop", None, "stop", 600),
     ("Notification", Some("idle_prompt"), "idle", 10),
     ("UserPromptSubmit", None, "prompt", 5),
     ("PreToolUse", None, "tool", 5),
+    ("PostToolUse", None, "after", 5),
     ("SessionEnd", None, "end", 5),
 ];
 
@@ -73,15 +74,24 @@ pub fn install(settings: Value, port: u16, token: &str) -> Result<Value, String>
     Ok(settings)
 }
 
-pub fn installed(settings: &Value, port: u16) -> bool {
+pub fn installed(settings: &Value, port: u16, token: &str) -> bool {
     let prefix = url_prefix(port);
-    settings.get("statusLine").is_some()
-        && HOOKS.iter().all(|(event, _, path, _)| {
-        let url = format!("{prefix}{path}");
-        settings["hooks"][event].as_array().is_some_and(|groups| {
-            groups.iter().any(|g| g["hooks"].as_array().is_some_and(|l| l.iter().any(|h| h["url"] == url.as_str())))
+    HOOKS.iter().all(|(event, _, path, timeout)| {
+            let url = format!("{prefix}{path}");
+            ours(settings, &prefix).any(|(e, h)| e == event && h["url"] == url.as_str() && h["timeout"] == *timeout && h["headers"]["X-Zaber-Token"] == token)
         })
-    })
+}
+
+pub fn outdated(settings: &Value, port: u16, token: &str) -> bool {
+    ours(settings, &url_prefix(port)).next().is_some() && !installed(settings, port, token)
+}
+
+fn ours<'a>(settings: &'a Value, prefix: &'a str) -> impl Iterator<Item = (&'a String, &'a Value)> {
+    let events = settings["hooks"].as_object().into_iter().flatten();
+    let handlers = |g: &'a Value| g["hooks"].as_array().into_iter().flatten();
+    events
+        .flat_map(move |(e, groups)| groups.as_array().into_iter().flatten().flat_map(handlers).map(move |h| (e, h)))
+        .filter(move |(_, h)| is_ours(h, prefix))
 }
 
 #[cfg(test)]
@@ -105,9 +115,23 @@ mod tests {
         assert_eq!(after["hooks"]["Stop"].as_array().unwrap().len(), 2, "other app's Stop hook kept");
         assert_eq!(after["hooks"]["PermissionRequest"][0]["hooks"][0]["headers"]["X-Zaber-Token"], "t0k");
         assert_eq!(after["hooks"]["Notification"][0]["matcher"], "idle_prompt");
-        assert!(installed(&after, 47811));
+        assert!(installed(&after, 47811, "t0k"));
+        assert!(outdated(&after, 47811, "other"), "a new token needs new hooks");
         assert!(after["statusLine"]["command"].as_str().unwrap().ends_with("http://127.0.0.1:47811/zaber/usage"));
         assert_eq!(remove(after, &url_prefix(47811)), before);
+    }
+
+    #[test]
+    fn hooks_from_an_older_version_are_spotted_and_replaced() {
+        let before = existing();
+        let mut old = install(before.clone(), 1, "a").unwrap();
+        old["hooks"].as_object_mut().unwrap().remove("PostToolUse");
+        old["hooks"]["Stop"][1]["hooks"][0]["timeout"] = json!(10);
+        assert!(outdated(&old, 1, "a"));
+        assert!(!outdated(&before, 1, "a"), "never touch settings without our hooks");
+        let new = install(old, 1, "a").unwrap();
+        assert!(!outdated(&new, 1, "a"));
+        assert_eq!(remove(new, &url_prefix(1)), before);
     }
 
     #[test]
@@ -115,7 +139,7 @@ mod tests {
         let mine = json!({ "statusLine": { "type": "command", "command": "my-line.sh" } });
         let after = install(mine.clone(), 1, "a").unwrap();
         assert_eq!(after["statusLine"], mine["statusLine"]);
-        assert!(installed(&after, 1));
+        assert!(installed(&after, 1, "a"));
         assert_eq!(remove(after, &url_prefix(1)), mine);
     }
 
@@ -125,7 +149,7 @@ mod tests {
         let twice = install(once.clone(), 1, "a").unwrap();
         assert_eq!(once, twice);
         assert_eq!(remove(twice, &url_prefix(1)), json!({}));
-        assert!(!installed(&json!({}), 1));
+        assert!(!installed(&json!({}), 1, "a"));
         assert!(install(json!([1]), 1, "a").is_err());
     }
 }
@@ -139,7 +163,7 @@ mod real_file {
         let text = std::fs::read_to_string(path).unwrap();
         let before: serde_json::Value = serde_json::from_str(&text).unwrap();
         let after = super::install(before.clone(), 47811, "x".repeat(32).as_str()).unwrap();
-        assert!(super::installed(&after, 47811));
+        assert!(super::installed(&after, 47811, &"x".repeat(32)));
         let back = super::remove(after, &super::url_prefix(47811));
         assert_eq!(serde_json::to_string(&back).unwrap(), serde_json::to_string(&before).unwrap(), "same keys, same order");
     }

@@ -10,6 +10,9 @@ pub fn clean(app: &AppHandle) {
     if app.path().home_dir().is_ok_and(|h| h.join(".claude").join("settings.json").exists()) {
         let _ = claude::claude_hook(app.clone(), false);
     }
+    if claude::antigravity_hook_status(app.clone()) {
+        let _ = claude::antigravity_hook(app.clone(), false);
+    }
     let _ = app.autolaunch().disable();
 }
 

@@ -108,12 +108,18 @@ pub fn notch_set_display(app: AppHandle, mode: &str) -> Result<(), String> {
 
 static BEFORE: AtomicIsize = AtomicIsize::new(0);
 
-pub fn take_keys(app: &AppHandle) {
+pub fn take_keys(app: &AppHandle, event: &str) {
     let Some(win) = app.get_webview_window("notch") else { return };
     #[cfg(windows)]
-    BEFORE.store(unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() }.0 as isize, Ordering::Relaxed);
+    {
+        let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() }.0 as isize;
+        if win.hwnd().is_ok_and(|own| own.0 as isize != front) {
+            BEFORE.store(front, Ordering::Relaxed);
+        }
+    }
+    let _ = notch_set_visible(win.clone(), true);
     let _ = win.set_focus();
-    let _ = app.emit("notch:keys", ());
+    let _ = app.emit(event, ());
 }
 
 #[tauri::command]
@@ -143,13 +149,18 @@ fn open_settings(app: &AppHandle) -> tauri::Result<()> {
         w.show()?;
         return w.set_focus();
     }
-    WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings".into()))
+    static OPENING: AtomicBool = AtomicBool::new(false);
+    if OPENING.swap(true, Ordering::Relaxed) {
+        return Ok(());
+    }
+    let built = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings".into()))
         .title("Zaber Settings")
         .inner_size(920.0, 680.0)
-        .min_inner_size(560.0, 480.0)
+        .min_inner_size(720.0, 480.0)
         .theme(Some(Theme::Dark))
-        .build()?;
-    Ok(())
+        .build();
+    OPENING.store(false, Ordering::Relaxed);
+    built.map(|_| ())
 }
 
 pub fn setup(app: &AppHandle, win: &WebviewWindow) -> tauri::Result<()> {

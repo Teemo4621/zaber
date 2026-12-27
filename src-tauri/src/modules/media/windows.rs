@@ -1,5 +1,5 @@
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -9,11 +9,18 @@ use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSessionMediaProperties as Props,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
 };
-use windows::Storage::Streams::{Buffer, DataReader, InputStreamOptions};
+use windows::Storage::Streams::DataReader;
 
-use super::{Action, NowPlaying, choose};
+use super::{Action, NowPlaying, choose, image_type, reread};
 
-static ARTWORK: Mutex<Option<(String, Option<String>)>> = Mutex::new(None);
+struct Cover {
+    key: String,
+    art: Option<String>,
+    since: Instant,
+    reads: u32,
+}
+
+static ARTWORK: Mutex<Option<Cover>> = Mutex::new(None);
 static SHOWN: Mutex<Option<String>> = Mutex::new(None);
 
 thread_local! {
@@ -54,22 +61,31 @@ fn session() -> windows::core::Result<Session> {
 fn read_artwork(props: &Props) -> windows::core::Result<String> {
     let stream = props.Thumbnail()?.OpenReadAsync()?.get()?;
     let size = stream.Size()? as u32;
-    let buf = stream.ReadAsync(&Buffer::Create(size)?, size, InputStreamOptions::None)?.get()?;
-    let mut bytes = vec![0u8; buf.Length()? as usize];
-    DataReader::FromBuffer(&buf)?.ReadBytes(&mut bytes)?;
-    Ok(format!("data:{};base64,{}", stream.ContentType()?, STANDARD.encode(bytes)))
+    let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0)?)?;
+    while reader.UnconsumedBufferLength()? < size {
+        if reader.LoadAsync(size - reader.UnconsumedBufferLength()?)?.get()? == 0 {
+            break;
+        }
+    }
+    let mut bytes = vec![0u8; reader.UnconsumedBufferLength()? as usize];
+    reader.ReadBytes(&mut bytes)?;
+    let kind = image_type(&bytes).ok_or_else(windows::core::Error::empty)?;
+    Ok(format!("data:{kind};base64,{}", STANDARD.encode(bytes)))
 }
 
 fn artwork(key: String, props: &Props) -> Option<String> {
     let mut cache = ARTWORK.lock().unwrap();
-    if let Some((k, art)) = cache.as_ref()
-        && *k == key
-    {
-        return art.clone();
+    if cache.as_ref().is_none_or(|c| c.key != key) {
+        *cache = Some(Cover { key, art: None, since: Instant::now(), reads: 0 });
     }
-    let art = read_artwork(props).ok();
-    *cache = Some((key, art.clone()));
-    art
+    let cover = cache.as_mut()?;
+    if reread(cover.since.elapsed().as_millis() as u64, cover.art.is_some(), cover.reads) {
+        if let Ok(art) = read_artwork(props) {
+            cover.art = Some(art);
+        }
+        cover.reads += 1;
+    }
+    cover.art.clone()
 }
 
 fn filetime_now() -> i64 {
@@ -94,6 +110,9 @@ pub fn now_playing() -> Option<NowPlaying> {
             if duration_ms > 0 {
                 position_ms = position_ms.min(duration_ms);
             }
+        }
+        if !playing && title.is_empty() && artist.is_empty() {
+            return Err(windows::core::Error::empty());
         }
         Ok(NowPlaying { title, artist, album, playing, position_ms, duration_ms, source_app, artwork })
     };

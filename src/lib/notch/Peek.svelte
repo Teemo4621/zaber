@@ -8,11 +8,12 @@
   import { setDone, snooze } from "$lib/modules/todo/todo.svelte";
   import { drink } from "$lib/modules/water/water.svelte";
   import AgentLogo from "$lib/agents/AgentLogo.svelte";
-  import { claude, heading } from "$lib/modules/claude/claude.svelte";
+  import { heading, head as claudeHead } from "$lib/modules/claude/claude.svelte";
   import AppIcon from "$lib/modules/notify/AppIcon.svelte";
   import { addFiles } from "$lib/modules/shelf/shelf.svelte";
   import { bytes } from "$lib/modules/files/files.svelte";
   import { installUpdate, updater } from "$lib/update.svelte";
+  import Face from "./Face.svelte";
   import { dismissPeek, levelOf, type Copied, type DeviceKind, type Peek } from "./peeks.svelte";
 
   let { peek }: { peek: Peek } = $props();
@@ -62,6 +63,9 @@
     {:else}
       <button class="btn solid small" style:background="var(--accent-media)" onclick={installUpdate}>{t("upd.install")}</button>
     {/if}
+  {:else if peek.kind === "saved"}
+    <span class="what grow"><span style:color="var(--accent-media)"><Icon name={peek.as === "note" ? "pencil" : peek.as === "event" ? "calendarCheck" : "todo"} size={16} /></span><span class="ellipsis">{peek.title}</span></span>
+    <span class="dim">{peek.when}</span>
   {:else if peek.kind === "power"}
     <span class="what"><Battery level={peek.battery ?? 100} charging />{t("peek.charging")}</span>
     {#if peek.battery !== null}<span class="num" style:color="var(--accent-media)">{peek.battery}%</span>{/if}
@@ -141,22 +145,24 @@
     {:else}
       <button class="btn small" onclick={() => openNew(f.path, true)}>{t("files.show")}</button>
     {/if}
-  {:else if peek.kind === "claude" && claude.queue[0]}
-    {@const r = claude.queue[0]}
+  {:else if peek.kind === "claude" && claudeHead()}
+    {@const r = claudeHead()!}
     <span class="cc"><AgentLogo agent="claude" /></span>
     <span class="note">
       <b class="ellipsis">{heading(r)}</b>
       <span class="ellipsis dim">{r.kind === "permission" ? r.summary : `Claude Code · ${r.project}`}</span>
     </span>
     {#if peek.count > 1}<span class="count">+{peek.count - 1}</span>{/if}
+    {#if settings.value.companion}<span class="pal"><Face look={settings.value.look} mood="curious" scale={0.85} /></span>{/if}
   {:else if peek.kind === "claudeNote"}
     <span class="what grow">
       <span style:color={peek.tone === "no" ? "var(--accent-alert)" : peek.tone === "ok" ? "var(--accent-media)" : undefined}>
-        {#if peek.tone === "ok" || peek.tone === "no"}<Icon name={peek.tone === "ok" ? "check" : "x"} size={16} />{:else}<AgentLogo agent="claude" size={16} />{/if}
+        {#if peek.tone === "ok" || peek.tone === "no"}<Icon name={peek.tone === "ok" ? "check" : "x"} size={16} />{:else}<AgentLogo agent={peek.agent ?? "claude"} size={16} />{/if}
       </span>
       <span class="ellipsis">{peek.title}</span>
     </span>
-    {#if peek.sub}<span class="dim app ellipsis">{peek.sub}</span>{/if}
+    {#if peek.reply}<span class="chip">{t("claude.reply")}</span>{:else if peek.sub}<span class="dim app ellipsis">{peek.sub}</span>{/if}
+    {#if settings.value.companion && peek.tone === "done"}<span class="pal"><Face look={settings.value.look} mood="cheer" scale={0.85} /></span>{/if}
   {:else if peek.kind === "notification"}
     <AppIcon appId={peek.appId} size={24} />
     <span class="note">
@@ -168,6 +174,10 @@
 </div>
 
 <style>
+  .pal {
+    flex: none;
+    margin: 0 2px 0 8px;
+  }
   .led {
     width: 7px;
     height: 7px;

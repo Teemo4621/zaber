@@ -15,6 +15,8 @@ Shelf, To-do, HUD & peeks). Build to them.
 | Idle (collapsed) | 180 × 32 | **Empty** — no clock. Reserved for the resting companion animation |
 | Playing (collapsed) | 260 × 32 | Artwork left (22 px), sound-wave bars right |
 | Focus running (collapsed) | 260 × 32 | Progress ring left, `24:13` right — beats the media pill |
+| Up next (collapsed) | 300 × 32 | Color bar + title, minutes left; only when nothing else is live |
+| Quick capture | 460 × 106 | One field, Task/Event/Note, what was understood |
 | Peek (HUD, status, reminder, due alert) | 300–340 × 36–40 | Icon + short text/value; folds back after ~2 s (alerts stay until acted on) |
 | Expanded (hover) | 480 × 200–220 | Tab row (Media · Focus · To-do · Water · Shelf) + clock on the right, then the tab's page |
 | Lyrics open | 640 × 240 | Split: compact player left, lyric lines right |
@@ -78,6 +80,8 @@ one-line description on the left, one control on the right. Dark only, same toke
   no `requestAnimationFrame` loop that keeps running when nothing changes. The resting eyes animate
   for a few seconds, then stop until the next state change. Only exception: an `infinite` animation
   that *shows* live activity (the media sound wave) — it must stop the moment the activity stops.
+- **Edge light** (`EdgeLight.svelte`, `flashEdge(cue)`) plays only for the cues in `EDGE.cues` that the user turned on; by default an agent asking or finishing. A new cue ships off. While music plays it may stay lit (opt-in) but never moves.
+- The companion is drawn only by `Face.svelte` (mood + `settings.look`); add moods there, never a second face.
 - Always honor `prefersReducedMotion.current` (from `svelte/motion`): jump to the end state.
 
 ### Elastic feedback (`nudge.svelte.ts`)

@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { flashEdge } from "$lib/notch/edge.svelte";
 import { lean, press } from "$lib/notch/nudge.svelte";
 import { vividColor } from "./color";
 import { cleanTrack, parseLrc, parsePlain, type LyricLine } from "./lrc";
@@ -19,15 +20,39 @@ export type MediaAction = "play_pause" | "next" | "previous";
 
 export const media = $state<{ now: NowPlaying | null; receivedAt: number }>({ now: null, receivedAt: 0 });
 
+const songOf = (n: NowPlaying | null) => (n?.playing && n.title ? `${n.title}\0${n.artist}` : null);
+let song: string | null | undefined;
+let songTimer: ReturnType<typeof setTimeout> | undefined;
+function noticeSong(n: NowPlaying | null) {
+  const next = songOf(n);
+  const first = song === undefined;
+  if (first) song = next;
+  if (!next || next === song) return;
+  song = next;
+  clearTimeout(songTimer);
+  songTimer = setTimeout(() => media.now?.playing && flashEdge("song"), 700);
+}
+
 function set(n: NowPlaying | null) {
+  noticeSong(n);
   if (n?.artwork !== media.now?.artwork) {
     mediaUi.artColor = null;
     const src = n?.artwork;
     if (src) artworkColor(src).then((c) => media.now?.artwork === src && (mediaUi.artColor = c));
   }
   media.now = n;
+  if (n && !n.artwork) loadPlayerIcon(n.sourceApp);
   if (!n) mediaUi.lyrics = false;
   media.receivedAt = Date.now();
+}
+const icons = new Map<string, string>();
+async function loadPlayerIcon(app: string) {
+  mediaUi.playerIcon = icons.get(app) ?? null;
+  if (icons.has(app)) return;
+  const src = await invoke<string | null>("media_icon").catch(() => null);
+  if (!src || media.now?.sourceApp !== app) return;
+  icons.set(app, src);
+  mediaUi.playerIcon = src;
 }
 invoke<NowPlaying | null>("media_now").then(set);
 listen<NowPlaying | null>("media:update", (e) => set(e.payload));
@@ -119,4 +144,4 @@ export async function artworkColor(src: string): Promise<string | null> {
   return vividColor(ctx.getImageData(0, 0, 16, 16).data);
 }
 
-export const mediaUi = $state<{ lyrics: boolean; line: string | null; artColor: string | null }>({ lyrics: false, line: null, artColor: null });
+export const mediaUi = $state<{ lyrics: boolean; line: string | null; artColor: string | null; playerIcon: string | null }>({ lyrics: false, line: null, artColor: null, playerIcon: null });

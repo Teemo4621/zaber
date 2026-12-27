@@ -7,9 +7,9 @@ use tauri::Manager;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 #[cfg(not(target_os = "macos"))]
-const KEYS: (&str, &str) = ("Ctrl+Alt+Space", "Ctrl+Alt+M");
+const KEYS: [&str; 3] = ["Ctrl+Alt+Space", "Ctrl+Alt+M", "Ctrl+Alt+T"];
 #[cfg(target_os = "macos")]
-const KEYS: (&str, &str) = ("Ctrl+Alt+N", "Ctrl+Alt+M");
+const KEYS: [&str; 3] = ["Ctrl+Alt+N", "Ctrl+Alt+M", "Ctrl+Alt+T"];
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -22,10 +22,11 @@ pub fn run() {
                     if event.state != ShortcutState::Pressed {
                         return;
                     }
-                    if KEYS.1.parse::<Shortcut>().is_ok_and(|mic| &mic == shortcut) {
+                    let is = |key: &str| key.parse::<Shortcut>().is_ok_and(|k| &k == shortcut);
+                    if is(KEYS[1]) {
                         modules::status::toggle_mic();
                     } else {
-                        notch::take_keys(app);
+                        notch::take_keys(app, if is(KEYS[2]) { "notch:capture" } else { "notch:keys" });
                     }
                 })
                 .build(),
@@ -47,6 +48,7 @@ pub fn run() {
             store::store_set,
             store::store_open_dir,
             modules::media::media_now,
+            modules::media::media_icon,
             modules::media::media_control,
             modules::calendar::calendar_events,
             modules::shelf::shelf_open,
@@ -59,9 +61,12 @@ pub fn run() {
             modules::notify::notify_icon,
             modules::claude::claude_answer,
             modules::claude::claude_set_wait,
+            modules::claude::claude_hold,
             modules::claude::claude_hook,
             modules::claude::claude_hook_status,
             modules::claude::claude_usage,
+            modules::claude::antigravity_hook,
+            modules::claude::antigravity_hook_status,
             modules::status::status_now,
             modules::status::status_volume_keys,
             modules::notify::notify_access,
@@ -81,8 +86,9 @@ pub fn run() {
             modules::devices::start(app.handle().clone());
             modules::claude::start(app.handle().clone());
             modules::files::start(app.handle().clone());
-            let _ = app.global_shortcut().register(KEYS.0);
-            let _ = app.global_shortcut().register(KEYS.1);
+            for key in KEYS {
+                let _ = app.global_shortcut().register(key);
+            }
             Ok(())
         })
         .run(tauri::generate_context!())

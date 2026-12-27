@@ -12,6 +12,8 @@
   --accent-calm: #64d2ff;
   --accent-alert: #ff6961;
   --accent-bright: #ffd60a;
+  --accent-done: #30d158;
+  --face-blush: #ff8fa3;
   --font: -apple-system, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
 }
 
@@ -21,6 +23,11 @@ body {
   font-family: var(--font);
   color: var(--notch-fg);
   -webkit-font-smoothing: antialiased;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff3d transparent;
 }
 
 button {

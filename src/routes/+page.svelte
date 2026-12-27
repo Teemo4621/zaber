@@ -8,6 +8,7 @@
   :global(html),
   :global(body) {
     background: transparent;
+    height: 100%;
     overflow: hidden;
     user-select: none;
   }

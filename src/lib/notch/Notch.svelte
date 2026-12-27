@@ -9,10 +9,14 @@
   import Battery from "$lib/Battery.svelte";
   import Icon, { type IconName } from "$lib/Icon.svelte";
   import { locale, t, type TKey } from "$lib/i18n.svelte";
-  import { settings, updateSettings, type TabId } from "$lib/settings.svelte";
+  import { settings, updateSettings, type EdgeCue, type TabId } from "$lib/settings.svelte";
   import { status } from "$lib/status.svelte";
   import { reduceMotion } from "$lib/theme.svelte";
   import CalendarView from "$lib/modules/calendar/CalendarView.svelte";
+  import NextPill from "$lib/modules/calendar/NextPill.svelte";
+  import { nextUp } from "$lib/modules/calendar/calendar.svelte";
+  import CaptureView from "$lib/modules/capture/CaptureView.svelte";
+  import { capture, clearCapture } from "$lib/modules/capture/capture.svelte";
   import FocusPill from "$lib/modules/focus/FocusPill.svelte";
   import FocusView from "$lib/modules/focus/FocusView.svelte";
   import { focus, running as focusRunning } from "$lib/modules/focus/focus.svelte";
@@ -33,11 +37,13 @@
   import { bytes, files } from "$lib/modules/files/files.svelte";
   import ClaudeSessions from "$lib/modules/claude/ClaudeSessions.svelte";
   import AgentLogo from "$lib/agents/AgentLogo.svelte";
-  import { answer, busy, claude, prune } from "$lib/modules/claude/claude.svelte";
+  import { agentName, answer, asks, busy, claude, head, lead, panelSize, prune } from "$lib/modules/claude/claude.svelte";
   import Companion, { wakeCompanion } from "./Companion.svelte";
   import { cubicOut } from "svelte/easing";
   import { untrack } from "svelte";
   import { feel, pop, strainAt, stretch } from "./nudge.svelte";
+  import EdgeLight from "./EdgeLight.svelte";
+  import { flashEdge } from "./edge.svelte";
   import Peek from "./Peek.svelte";
   import { watchUpdates } from "$lib/update.svelte";
   import { deviceLevels, dismissPeek, holdPeek, peeks, showPeek, type Peek as PeekT } from "./peeks.svelte";
@@ -69,13 +75,15 @@
   const PEEK_W: Record<PeekT["kind"], number> = {
     volume: 300, caps: 300, layout: 300, power: 300, network: 300, audio: 380, focus: 300, water: 320, todo: 360, calendar: 380,
     notification: 400, battery: 320, brightness: 300, clipboard: 340, device: 340, deviceBattery: 340,
-    claude: 420, claudeNote: 360, mic: 300, privacy: 340, file: 420, update: 360,
+    claude: 420, claudeNote: 360, saved: 400, mic: 300, privacy: 340, file: 420, update: 360,
   };
   const ACTION_PEEKS: PeekT["kind"][] = ["water", "todo", "calendar", "device", "file", "update"];
   watchUpdates(() => settings.value.autoUpdate, (version) => showPeek({ kind: "update", version }, 12));
   const AGENT_PILL = $derived({ w: 300, h: pillH });
   const DOWNLOAD_PILL = $derived({ w: 340, h: pillH });
   const LIVE_LYRIC = $derived(hardware ? { w: 360, h: pillH + 24 } : { w: 440, h: pillH });
+  const NEXT_PILL = $derived({ w: 300, h: pillH });
+  const CAPTURE = { w: 460, h: 106 };
   const MESSAGE = { w: 440, h: 168 };
   const DOT = { w: 10, h: 10 };
   const WELCOME = { w: 420, h: 170 };
@@ -90,7 +98,16 @@
   }
   let message = $state<Extract<PeekT, { kind: "notification" }> | null>(null);
   let asking = $state(false);
-  const request = $derived(asking ? (claude.queue[0] ?? null) : null);
+  const request = $derived(asking ? head() : null);
+  let armed = $state(false);
+  $effect(() => {
+    const id = request?.id;
+    armed = false;
+    if (id === undefined) return;
+    claude.picked = id;
+    const timer = setTimeout(() => (armed = true), 500);
+    return () => clearTimeout(timer);
+  });
   let intro = $state<"dot" | "pill" | "eyes" | "welcome" | null>("dot");
   const scale = $derived(settings.value.notchSize);
 
@@ -104,22 +121,28 @@
   });
   const agentsWaiting = $derived(busy().some((s) => s.state === "waiting"));
   const privacy = $derived({ mic: !!status.now?.micApps.length, cam: !!status.now?.cameraApps.length });
+  const next = $derived(nextUp());
   const playing = $derived(media.now?.playing ?? false);
   const timing = $derived(focus.phase !== "ready" && focusRunning());
   const collapsed = $derived.by(() => {
     if (peeks.current) return "peek";
     const order = settings.value.pillPriority === "focus" ? (["focus", "media"] as const) : (["media", "focus"] as const);
-    return order.find((k) => (k === "focus" ? timing : playing)) ?? (agents ? "agents" : files.downloading.length ? "download" : "idle");
+    return order.find((k) => (k === "focus" ? timing : playing)) ?? (agents ? "agents" : files.downloading.length ? "download" : next ? "next" : "idle");
   });
 
-  const pillBusy = $derived(!expanded && !message && !request && !intro && (collapsed === "media" || collapsed === "focus" || collapsed === "agents"));
+  const panel = $derived(expanded || !!message || !!request || capture.open);
+  const pillBusy = $derived(!panel && !intro && (collapsed === "media" || collapsed === "focus" || collapsed === "agents"));
   const hud = $derived(!!peeks.current && peeks.current.kind !== "notification");
-  const away = $derived(settings.value.hideFullscreen && (status.now?.fullscreen ?? false) && !hud && !intro);
+  const away = $derived(settings.value.hideFullscreen && (status.now?.fullscreen ?? false) && !hud && !intro && !keys);
   const target = $derived.by(() => {
     if (away) return { w: IDLE.w, h: 0 };
     if (intro) return intro === "dot" ? DOT : intro === "welcome" ? below(WELCOME) : IDLE;
+    if (capture.open) return below(CAPTURE);
     if (message) return below(MESSAGE);
-    if (request) return below({ w: 480, h: request.kind === "permission" ? 196 : Math.min(300, 140 + request.fields.reduce((h, f) => h + (f.kind === "enum" ? f.options.length * 42 : 42), 0)) });
+    if (request) {
+      const size = panelSize(request);
+      return below({ w: size.w, h: Math.min(size.h, Math.floor(320 / scale) - inset - GAP - 6) });
+    }
     if (expanded) return below(tab === "media" && mediaUi.lyrics && media.now ? LYRICS : EXPANDED);
     if (collapsed === "peek" && peeks.current) {
       const p = peeks.current;
@@ -127,7 +150,7 @@
       return hardware ? { w: Math.round(hardware.w), h: inset + h } : { w: PEEK_W[p.kind], h };
     }
     if (collapsed === "media" && mediaUi.lyrics && mediaUi.line) return LIVE_LYRIC;
-    return collapsed === "idle" ? IDLE : collapsed === "agents" ? AGENT_PILL : collapsed === "download" ? DOWNLOAD_PILL : PILL;
+    return collapsed === "idle" ? IDLE : collapsed === "agents" ? AGENT_PILL : collapsed === "download" ? DOWNLOAD_PILL : collapsed === "next" ? NEXT_PILL : PILL;
   });
   const OPEN = feel(0.42, 0.8);
   const CLOSE = feel(0.45, 1);
@@ -180,7 +203,7 @@
 
   $effect(() => {
     const [w, h] = [target.w * scale, target.h * scale];
-    const idle = away || (!expanded && !message && !request && !intro && collapsed === "idle" && !aura);
+    const idle = away || (!panel && !intro && (collapsed === "idle" || collapsed === "next") && !aura);
     invoke("notch_set_hit_rect", { rect: { x: (innerWidth - w) / 2, y: 0, w, h: h && h + (island ? GAP * scale : 0) }, idle });
   });
 
@@ -189,7 +212,7 @@
   });
 
   $effect(() => {
-    invoke("claude_set_wait", { secs: settings.value.claudeWait });
+    invoke("claude_set_wait", { secs: settings.value.claudeWait, reply: settings.value.claudeReply });
   });
 
   $effect(() => {
@@ -211,7 +234,8 @@
   });
 
   function open() {
-    if (claude.queue.length && peeks.current?.kind !== "notification") {
+    const reply = claude.queue.length && (keys || (peeks.current?.kind === "claudeNote" && peeks.current.reply));
+    if ((asks().length || reply) && peeks.current?.kind !== "notification") {
       asking = true;
       return;
     }
@@ -223,6 +247,11 @@
     if (!tabs.length) return;
     if (collapsed === "agents" && busy().some((s) => s.state === "waiting")) {
       tab = "agents";
+      expanded = true;
+      return;
+    }
+    if (collapsed === "next" && tabs.includes("calendar")) {
+      tab = "calendar";
       expanded = true;
       return;
     }
@@ -272,7 +301,7 @@
     if (!hovering) {
       expanded = false;
       if (message) closeMessage();
-      asking = false;
+      if (!claude.typing) asking = false;
       if (intro === "welcome") endIntro();
       return;
     }
@@ -305,33 +334,56 @@
     keys = true;
     open();
   });
+  const unlistenCapture = listen("notch:capture", () => {
+    clearTimeout(openTimer);
+    if (capture.open) return closeKeys();
+    if (intro) endIntro();
+    if (message) closeMessage();
+    expanded = false;
+    asking = false;
+    keys = true;
+    capture.open = true;
+  });
   function closeKeys(refocus = true) {
     if (!keys) return;
     keys = false;
+    capture.open = false;
     expanded = false;
     asking = false;
     if (message) closeMessage();
     if (refocus) invoke("notch_release_keys");
   }
   const unlistenFocus = getCurrentWindow().onFocusChanged(({ payload }) => {
-    if (!payload) closeKeys(false);
+    if (payload) return;
+    claude.typing = false;
+    if (!hovering) asking = false;
+    closeKeys(false);
   });
   $effect(() => {
     if (keys && asking && !request) closeKeys();
   });
   function onKey(e: KeyboardEvent) {
     if (!keys) return;
+    if (capture.open) {
+      if (e.key !== "Escape" || e.isComposing) return;
+      e.preventDefault();
+      clearCapture();
+      return closeKeys();
+    }
     const typing = (e.target as HTMLElement).closest("input, textarea, select");
+    if (request && !armed) return e.preventDefault();
     if (e.key === "Escape") {
       e.preventDefault();
-      if (request) answer(request, { kind: request.kind === "permission" ? "deny" : "decline" });
+      if (request?.kind === "permission") answer(request, { kind: "deny" });
+      else if (request?.kind === "question") answer(request, { kind: "decline" });
+      else if (request?.kind === "reply") answer(request, { kind: "pass" });
       else closeKeys();
       return;
     }
-    if (typing || e.repeat) return;
+    if (typing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (request?.kind === "permission") {
-      if (e.key === "Enter") answer(request, { kind: "allow", always: false });
-      else if (e.key.toLowerCase() === "a" && request.canAlways) answer(request, { kind: "allow", always: true });
+      if (e.key === "Enter" && !(e.target as HTMLElement).closest("button")) answer(request, { kind: "allow", always: false });
+      else if (e.code === "KeyA" && request.canAlways) answer(request, { kind: "allow", always: true });
     } else if (expanded && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       e.preventDefault();
       step(e.key === "ArrowLeft" ? -1 : 1);
@@ -382,14 +434,17 @@
     });
   });
   const unlistenWelcome = listen("notch:welcome", () => playIntro(true));
+  const unlistenEdge = listen<EdgeCue>("notch:edge", ({ payload }) => flashEdge(payload, true));
 
   onDestroy(() => {
     clearTimeout(openTimer);
     endIntro();
     unlistenWelcome.then((f) => f());
+    unlistenEdge.then((f) => f());
     unlistenHover.then((f) => f());
     unlistenDrop.then((f) => f());
     unlistenKeys.then((f) => f());
+    unlistenCapture.then((f) => f());
     unlistenFocus.then((f) => f());
   });
 
@@ -455,7 +510,7 @@
   class="shell"
   class:away
   class:island
-  class:open={expanded || !!message || !!request}
+  class:open={panel}
   style:--gap="{GAP}px"
   style:width="{box.w}px"
   style:--ear="{ear}px"
@@ -466,8 +521,8 @@
 <span class="ear right" aria-hidden="true"></span>
 <span class="sides">
   {#if agents && pillBusy && collapsed !== "agents"}
-    <span class="side" class:wait={agentsWaiting} transition:bubble aria-label="Claude Code · {agents}">
-      <AgentLogo agent="claude" size={14} /><b>{agents}</b>
+    <span class="side" class:wait={agentsWaiting} transition:bubble aria-label="{agentName()} · {agents}">
+      <AgentLogo agent={lead()} size={14} /><b>{agents}</b>
     </span>
   {/if}
   {#if files.downloading.length && pillBusy}
@@ -476,6 +531,9 @@
     </span>
   {/if}
 </span>
+{#if settings.value.edgeLight && !away}
+  <EdgeLight w={box.w} h={box.h} {radius} {ear} {island} waiting={settings.value.edge.on.ask && asks().length > 0} />
+{/if}
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div
   class="notch"
@@ -483,11 +541,11 @@
   style:--radius="{radius}px"
   style:--inset="{inset}px"
   bind:this={el}
-  oncontextmenu={(e) => (e.preventDefault(), invoke("settings_open"))}
+  oncontextmenu={(e) => e.preventDefault()}
   onclick={peekClick}
 >
   {#if aura}<Aura color={aura} />{/if}
-  {#if !expanded && !message && !request && !intro && collapsed !== "peek" && (privacy.mic || privacy.cam)}
+  {#if !panel && !intro && collapsed !== "peek" && (privacy.mic || privacy.cam)}
     <span class="privacy" aria-hidden="true">
       {#if privacy.mic}<i style:background="var(--accent-focus)"></i>{/if}
       {#if privacy.cam}<i style:background="var(--accent-media)"></i>{/if}
@@ -501,14 +559,18 @@
       <span class="hints">
         <kbd>{t("welcome.hover")}</kbd>{t("welcome.hoverHint")}
         <kbd>{t("welcome.scroll")}</kbd>{t("welcome.scrollHint")}
-        <kbd>{t("welcome.right")}</kbd>{t("welcome.rightHint")}
+        <kbd class="gear"><Icon name="gear" size={13} /></kbd>{t("welcome.gearHint")}
       </span>
       <button class="btn solid" style:background="var(--notch-fg)" onclick={endIntro}>{t("welcome.ok")}</button>
     </div>
   {:else if intro && intro !== "eyes"}
+  {:else if capture.open}
+    <div class="body" style:width="{inner.w}px" style:height="{inner.h}px" in:reveal={{ delay: 80, duration: 280 }} out:fade={{ duration: fadeMs(90) }}>
+      <CaptureView onsaved={(saved) => (closeKeys(), asks().length || showPeek({ ...saved, kind: "saved", as: saved.kind }, 3))} />
+    </div>
   {:else if request}
     <div class="body" style:width="{inner.w}px" style:height="{inner.h}px" in:reveal={{ delay: 80, duration: 280 }} out:fade={{ duration: fadeMs(90) }}>
-      <ClaudePanel {request} {keys} />
+      <ClaudePanel {request} {armed} keys={keys && armed} />
     </div>
   {:else if message}
     <div class="body message" style:width="{inner.w}px" style:height="{inner.h}px" in:reveal={{ delay: 80, duration: 280 }} out:fade={{ duration: fadeMs(90) }}>
@@ -541,12 +603,15 @@
           {/if}
           {#each tabs as id (id)}
             <button class="tab" class:on={tab === id} role="tab" aria-selected={tab === id} aria-label={t(TABS[id].label)} onclick={() => go(id)}>
-              {#if id === "agents"}<span class="agent-tab" class:busy={agents}><AgentLogo agent="claude" size={16} /></span>{:else}<Icon name={TABS[id].icon} />{/if}
+              {#if id === "agents"}<span class="agent-tab" class:busy={agents}><AgentLogo agent={lead()} size={16} /></span>{:else}<Icon name={TABS[id].icon} />{/if}
             </button>
           {/each}
         </div>
         <span class="meta">
-          {#if keys}<span class="keys"><kbd>← →</kbd>{t("keys.tabs")}<kbd>Esc</kbd>{t("keys.close")}</span>{:else}
+          {#if asks().length}
+            <button class="btn solid answer" onclick={() => (asking = true)}>{t("claude.answer")}</button>
+          {/if}
+          {#if keys}<span class="keys"><kbd>← →</kbd>{t("keys.tabs")}<kbd>Esc</kbd>{t("keys.close")}</span>{:else if !asks().length}
           {#if headphones}
             <span class="battery" title="{headphones.name} · {headphones.level}%">
               <Icon name="headphones" size={14} /><span style:color={headphones.level <= 20 ? "var(--accent-alert)" : undefined}>{headphones.level}%</span>
@@ -559,6 +624,7 @@
           {/if}
           <span>{clock()}</span>
           {/if}
+          <button class="tab" aria-label={t("set.title")} title={t("set.title")} onclick={() => invoke("settings_open")}><Icon name="gear" size={16} /></button>
         </span>
       </div>
       <div class="page" role="tabpanel">
@@ -583,7 +649,7 @@
         {:else if tab === "notes"}
           <NotesView />
         {:else if tab === "agents"}
-          <ClaudeSessions />
+          <ClaudeSessions onpick={(id) => ((claude.picked = id), (asking = true))} />
         {:else if tab === "water"}
           <WaterView />
         {:else if tab === "shelf"}
@@ -607,6 +673,8 @@
     <div class="layer" style:width="{inner.w}px" style:height="{inner.h}px" in:reveal={{ delay: 60, duration: 220 }} out:fade={{ duration: fadeMs(80) }}><ClaudePill /></div>
   {:else if collapsed === "download"}
     <div class="layer" style:width="{inner.w}px" style:height="{inner.h}px" in:reveal={{ delay: 60, duration: 220 }} out:fade={{ duration: fadeMs(80) }}><DownloadPill /></div>
+  {:else if collapsed === "next" && next}
+    <div class="layer" style:width="{inner.w}px" style:height="{inner.h}px" in:reveal={{ delay: 60, duration: 220 }} out:fade={{ duration: fadeMs(80) }}><NextPill {next} /></div>
   {:else if intro === "eyes" || settings.value.companion}
     <div class="layer" class:wing={wing > 0} style:width="{inner.w}px" style:height="{inner.h}px" in:reveal={{ delay: 60, duration: 220 }} out:fade={{ duration: fadeMs(80) }}><Companion awake={intro === "eyes"} /></div>
   {/if}
@@ -732,6 +800,7 @@
     flex: none;
     transform-origin: top center;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     place-items: center;
   }
   .body {
@@ -777,6 +846,10 @@
     border-radius: 6px;
     background: var(--notch-surface);
     border: 1px solid #ffffff26;
+  }
+  .hints .gear {
+    display: grid;
+    padding: 3px 6px;
   }
   .hints kbd:not(:first-child) {
     margin-left: 6px;
@@ -911,10 +984,16 @@
   .meta {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 6px;
     font-size: 13px;
     color: var(--notch-fg-dim);
     font-variant-numeric: tabular-nums;
+  }
+  .answer {
+    height: 26px;
+    padding: 0 12px;
+    font-size: 12px;
+    background: var(--accent-focus);
   }
   .battery {
     display: flex;

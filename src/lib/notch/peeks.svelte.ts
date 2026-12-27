@@ -1,10 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { settings } from "$lib/settings.svelte";
+import { settings, type EdgeCue } from "$lib/settings.svelte";
 import { onStatusChange, status } from "$lib/status.svelte";
+import { flashEdge } from "./edge.svelte";
 import { startleCompanion } from "./companionCue.svelte";
 import { drop, pop, press, strainAt } from "./nudge.svelte";
 
+export type Agent = "claude" | "antigravity";
 export type Peek =
   | { kind: "volume"; level: number; muted: boolean }
   | { kind: "caps"; on: boolean }
@@ -26,8 +28,9 @@ export type Peek =
   | { kind: "privacy"; device: "mic" | "camera"; app: string }
   | { kind: "file"; file: NewFile }
   | { kind: "update"; version: string }
+  | { kind: "saved"; as: "task" | "event" | "note"; title: string; when: string }
   | { kind: "claude"; count: number }
-  | { kind: "claudeNote"; tone: "done" | "waiting" | "handed" | "ok" | "no"; title: string; sub: string };
+  | { kind: "claudeNote"; agent?: Agent; tone: "done" | "waiting" | "handed" | "ok" | "no"; title: string; sub: string; reply?: boolean };
 
 export type Copied =
   | { kind: "text"; text: string }
@@ -38,6 +41,8 @@ export type NewFile = { source: "screenshot" | "download"; path: string; name: s
 export type DeviceKind = "drive" | "mouse" | "keyboard" | "headphones";
 
 const STICKY: Peek["kind"][] = ["network", "todo", "calendar"];
+
+const LIGHTS: Partial<Record<Peek["kind"], EdgeCue>> = { focus: "focus", todo: "due", calendar: "due", water: "due", notification: "notification", battery: "battery" };
 
 export const peeks = $state<{ current: Peek | null }>({ current: null });
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -53,6 +58,8 @@ export function showPeek(peek: Peek, seconds = settings.value.peekSeconds) {
   if (!sticky && peeks.current && isSticky(peeks.current) && peeks.current.kind !== peek.kind) held = peeks.current;
   peeks.current = peek;
   startleCompanion();
+  const cue = LIGHTS[peek.kind];
+  if (cue) flashEdge(cue);
   clearTimeout(timer);
   if (!sticky) timer = setTimeout(dismissPeek, seconds * 1000);
 }
